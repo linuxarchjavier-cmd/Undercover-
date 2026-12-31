@@ -1,0 +1,32 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Undercover</title>
+<style>body{background:#140f24;color:#fff;font:16px system-ui;max-width:460px;margin:auto;padding:16px;text-align:center}input,button{font:inherit;padding:11px;margin:4px;border-radius:10px;border:1px solid #8b6cff;background:#221a3d;color:#fff}button{background:#6c47ff}.c{background:#221a3d;border-radius:14px;padding:10px;margin:8px 0;animation:in .4s}@keyframes in{from{transform:scale(.7);opacity:0}}</style>
+<main id="m"></main><p id="e" role="alert"></p><script>
+const s=(()=>{const h={};let c={},busy=false;
+ async function call(e,d){try{const r=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({e,d,...c})});const o=await r.json();
+  if(o.token)c=o.token;if(o.kicked)c={};for(const k of['token','err','kicked','state'])if(k in o)h[k]?.(o[k])}catch{h.err?.('Koneksi bermasalah.')}}
+ setTimeout(()=>h.connect?.());setInterval(async()=>{if(c.code&&!busy){busy=true;await call('poll');busy=false}},1500);
+ return{on:(k,f)=>h[k]=f,emit:call}})(),$=i=>document.getElementById(i),esc=t=>String(t??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let G,skew=0,last='';const saved=()=>JSON.parse(sessionStorage.uc||'null'),link=new URLSearchParams(location.search).get('room');
+const b=(t,e,v='')=>`<button data-e="${e}" data-v="${esc(v)}">${t}</button>`,field=(e,h)=>`<input id="${e}" placeholder="${h}">`+b('Kirim',e);
+function view(){if(!G)return`<h1>🕵️ UNDERCOVER</h1>${field('n','Nama kamu').replace(/<button.*$/,'')}<br>${link?'':b('Buat room','create')}<br><input id="k" placeholder="Kode room" value="${esc(link)}">${b('Gabung','join')}`;
+ const host=G.host===G.me,me=G.players.find(p=>p.id===G.me),nm=i=>esc(G.players.find(p=>p.id===i)?.name);
+ let h=`<h2>Room ${G.code}</h2>`;
+ if(G.phase==='lobby')return h+b('Salin link','copy')+G.players.map(p=>`<div class="c">${esc(p.name)} ${p.id===G.host?'👑':''} ${p.online?'🟢':'⚪'} ${host&&p.id!==G.me?b('Keluarkan','kick',p.id):''}</div>`).join('')+(host?['clue','talk','vote'].map((k,i)=>`<label>${['Petunjuk','Diskusi','Voting'][i]} (dtk) <input type="number" data-c="${k}" value="${G.cfg[k]}" size="4"></label><br>`).join('')+['hint','guess'].map((k,i)=>`<label><input type="checkbox" data-c="${k}" ${G.cfg[k]?'checked':''}>${['Petunjuk kategori untuk Undercover','Tebak kata'][i]}</label><br>`).join('')+b('Mulai game','start'):'<p>Menunggu host…</p>')+b('Keluar','leave');
+ h+=`<div class="c">${G.role==='undercover'?'🕵️ Kamu UNDERCOVER':'🙂 Kamu CIVILIAN'}<h2>${esc(G.word||'???')}</h2>${esc(G.category||'')}</div><h3>${{clue:'Giliran '+nm(G.turn),talk:'Diskusi',vote:G.tied?'Voting ulang':'Voting',out:'Eliminasi',guess:'Undercover menebak…',end:(G.winner==='civilian'?'Civilian':'Undercover')+' menang!'}[G.phase]} <span id="t"></span></h3>`;
+ if(G.result&&['out','guess','end'].includes(G.phase))h+=`<div class="c">${G.result.out?'💥 '+nm(G.result.out)+' tersingkir':'Seri, tidak ada yang keluar'}<br>${Object.entries(G.result.counts).map(([i,n])=>nm(i)+': '+n).join(', ')}</div>`;
+ h+=G.players.map(p=>`<div class="c"><b>${esc(p.name)}</b> ${p.alive?'':'❌'} ${p.role||''} ⭐${p.score} ${G.phase==='vote'&&p.voted?'🗳️':''}<br>${G.log.filter(l=>l.id===p.id).map(l=>esc(l.text)).join(', ')}${G.phase==='vote'&&me.alive&&!me.voted&&p.alive&&p.id!==G.me&&(!G.tied||G.tied.includes(p.id))?b('Vote','vote',p.id):''}</div>`).join('');
+ if(G.phase==='clue'&&G.turn===G.me)h+=field('clue','Satu kata');
+ if(G.phase==='talk')h+=G.chat.map(c=>`<div>${esc(c.name)}: ${esc(c.text)}</div>`).join('')+(me.alive?field('chat','Pesan'):'');
+ if(G.canGuess&&G.phase!=='end'&&(me.alive||G.phase==='guess'))h+='<br>'+field('guess','Tebak kata (1x)');
+ if(G.phase==='end'&&host)h+=b('Main lagi','start')+b('Ke lobby','lobby');return h}
+function draw(){const h=view();if(h===last)return;last=h;const old=[...document.querySelectorAll('#m input[id]')].map(i=>[i.id,i.value,i===document.activeElement]);$('m').innerHTML=h;old.forEach(([i,v,f])=>{const x=$(i);if(x){x.value=v;f&&x.focus()}})}
+document.onclick=ev=>{const d=ev.target.dataset;if(!d.e)return;$('e').textContent='';
+ if(d.e==='create'||d.e==='join')s.emit('enter',{name:$('n').value,code:d.e==='join'?$('k').value||'-':''});
+ else if(d.e==='copy')navigator.clipboard.writeText(location.origin+'?room='+G.code);
+ else{const i=$(d.e);s.emit(d.e,{id:d.v,text:i?.value});if(i)i.value=''}};
+document.onchange=ev=>{const t=ev.target,k=t.dataset.c;if(k)s.emit('cfg',{[k]:t.type==='checkbox'?t.checked:t.value})};
+s.on('connect',()=>{const v=saved();if(v)s.emit('enter',{...v,name:'x'});});
+s.on('token',v=>sessionStorage.uc=JSON.stringify(v));s.on('state',g=>{G=g;skew=g.now-Date.now();draw()});
+s.on('err',t=>{$('e').textContent=t;if(!G)delete sessionStorage.uc});s.on('kicked',()=>{delete sessionStorage.uc;G=null;draw()});
+setInterval(()=>{if(G&&$('t'))$('t').textContent=G.ends?Math.max(0,Math.ceil((G.ends-Date.now()-skew)/1000))+'s':''},500);draw();
+</script></html>
