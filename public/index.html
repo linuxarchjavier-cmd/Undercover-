@@ -1,70 +1,242 @@
-const crypto=require('crypto');
-let db;const redis=()=>db||(db=new(require('@upstash/redis').Redis)({url:process.env.KV_REST_API_URL||process.env.UPSTASH_REDIS_REST_URL,token:process.env.KV_REST_API_TOKEN||process.env.UPSTASH_REDIS_REST_TOKEN}));
-const WORDS={Hewan:['Kucing','Gajah','Ayam','Kelinci','Ikan'],Makanan:['Pisang','Bakso','Sate','Kopi','Martabak'],Benda:['Payung','Kursi','Sepatu','Lampu','Cermin'],Profesi:['Dokter','Guru','Pilot','Koki','Petani'],Transportasi:['Kereta','Sepeda','Kapal','Pesawat','Becak']};
-const pick=a=>a[crypto.randomInt(a.length)],norm=s=>String(s||'').trim().toLowerCase();
-const living=r=>r.players.filter(p=>p.alive&&p.role);
-function view(r,p){const end=r.phase==='end';return{code:r.code,phase:r.phase,host:r.host,me:p.id,cfg:r.cfg,turn:r.turn,ends:r.ends,now:Date.now(),round:r.round,log:r.log,chat:r.chat,result:r.result,winner:r.winner,
- role:p.role,word:p.role==='civilian'||end?r.word:null,category:end||p.role==='civilian'||r.cfg.hint?r.category:null,canGuess:p.role==='undercover'&&!p.guessed&&r.cfg.guess,
- tied:r.tied,players:r.players.map(q=>({id:q.id,name:q.name,alive:q.alive,online:Date.now()-q.seen<8000,score:q.score,voted:q.vote!=null,role:end||!q.alive?q.role:null}))}}
-function phase(r,name,sec){r.phase=name;r.ends=sec?Date.now()+sec*1000:0}
-function start(r){const ids=r.players.map(p=>p.id);for(let i=ids.length-1;i>0;i--){const j=crypto.randomInt(i+1);[ids[i],ids[j]]=[ids[j],ids[i]]}
- const n=Math.max(1,Math.floor(ids.length/5)),bad=ids.slice(0,n);
- r.players.forEach(p=>Object.assign(p,{role:bad.includes(p.id)?'undercover':'civilian',alive:true,guessed:false,vote:null}));
- r.category=pick(Object.keys(WORDS));r.word=pick(WORDS[r.category]);Object.assign(r,{round:0,log:[],chat:[],winner:null,result:null});clueRound(r)}
-function clueRound(r){r.round++;r.result=null;r.tied=null;r.queue=living(r).map(p=>p.id);nextTurn(r)}
-function nextTurn(r){r.turn=r.queue.shift();if(!r.turn)return phase(r,'talk',r.cfg.talk,()=>voting(r));phase(r,'clue',r.cfg.clue,()=>clue(r,'(terlewat)'))}
-function clue(r,text){r.log.push({round:r.round,id:r.turn,text});nextTurn(r)}
-function voting(r,tied){r.turn=null;r.tied=tied||null;r.players.forEach(p=>p.vote=null);phase(r,'vote',r.cfg.vote,()=>tally(r))}
-function tally(r){const c={};living(r).forEach(p=>p.vote&&(c[p.vote]=(c[p.vote]||0)+1));
- const max=Math.max(0,...Object.values(c)),top=Object.keys(c).filter(k=>c[k]===max);
- if(top.length>1&&!r.tied)return voting(r,top);
- const out=top.length===1?r.players.find(p=>p.id===top[0]):null;const by={};living(r).forEach(q=>q.vote&&(by[q.vote]=by[q.vote]||[]).push(q.id));r.result={out:out&&out.id,counts:c,by};
- if(out){out.alive=false;if(out.role==='undercover')living(r).forEach(p=>p.vote===out.id&&p.role==='civilian'&&(p.score+=2));
-  if(out.role==='undercover'&&r.cfg.guess&&!out.guessed)return phase(r,'guess',20,()=>check(r))}
- check(r)}
-function check(r){const a=living(r),u=a.filter(p=>p.role==='undercover').length;
- if(!u)return finish(r,'civilian');if(u>=a.length-u)return finish(r,'undercover');phase(r,'out',7,()=>clueRound(r))}
-function finish(r,team){r.winner=team;r.turn=null;r.players.forEach(p=>p.role===team&&(p.score+=team==='civilian'?3:5));phase(r,'end')}
-const NEXT={clue:r=>clue(r,'(terlewat)'),talk:r=>voting(r),vote:r=>tally(r),guess:r=>check(r),out:r=>clueRound(r)};
-const due=r=>r.ends&&Date.now()>=r.ends;
-function act(r,p,e,d,s){const h={},on=(k,f)=>h[k]=f,ok=()=>r.players.includes(p),host=()=>ok()&&r.host===p.id;
- on('cfg',d=>{if(!host()||r.phase!=='lobby')return;for(const k of['clue','talk','vote'])if(d[k])r.cfg[k]=Math.min(180,Math.max(10,+d[k]||30));for(const k of['hint','guess'])if(k in d)r.cfg[k]=!!d[k]});
- on('start',()=>{if(host()&&['lobby','end'].includes(r.phase)&&r.players.length>=3)start(r)});
- on('lobby',()=>{if(host()&&r.phase==='end'){r.phase='lobby';r.players.forEach(q=>{q.role=null;q.alive=true;q.vote=null})}});
- on('clue',({text})=>{text=String(text||'').trim();if(!ok()||r.phase!=='clue'||r.turn!==p.id)return;
-  if(!/^[\p{L}-]{1,24}$/u.test(text)||norm(text).includes(norm(r.word)))return s.emit('err','Harus satu kata dan bukan kata rahasia.');clue(r,text)});
- on('chat',({text})=>{if(ok()&&r.phase==='talk'&&p.alive&&text){r.chat.push({name:p.name,text:String(text).slice(0,200)});r.chat=r.chat.slice(-40)}});
- on('vote',({id})=>{if(!ok()||r.phase!=='vote'||!p.alive||!p.role||p.vote||id===p.id)return;
-  if(!living(r).some(q=>q.id===id)||(r.tied&&!r.tied.includes(id)))return;p.vote=id;if(living(r).every(q=>q.vote))tally(r)});
- on('guess',({text})=>{if(!ok()||p.role!=='undercover'||p.guessed||!r.cfg.guess||['lobby','end'].includes(r.phase)||(!p.alive&&r.phase!=='guess'))return;
-  p.guessed=true;if(norm(text)===norm(r.word)){p.score+=3;finish(r,'undercover')}else if(r.phase==='guess')check(r)});
- function remove(q){r.players=r.players.filter(x=>x!==q);if(r.host===q.id)r.host=r.players[0]?.id}
- on('kick',({id})=>{const q=host()&&r.phase==='lobby'&&r.players.find(x=>x.id===id&&id!==p.id);if(q){remove(q)}});
- on('leave',()=>{if(ok()&&['lobby','end'].includes(r.phase)){remove(p);s.emit('kicked')}});
- if(Object.hasOwn(h,e))h[e](d)}
-async function run({e,d={},code,token}){const R=redis(),out={};const s={emit:(k,v)=>out[k]=v??true};
- code=String((e==='enter'?d.code:code)||'').toUpperCase();token=e==='enter'?d.token||token:token;
- const name=String(d.name||'').trim().slice(0,16);if(e==='enter'&&!name)return{err:'Isi nama dulu.'};
- const make=e==='enter'&&!code;if(make)code=crypto.randomBytes(3).toString('hex').toUpperCase();
- if(!/^[0-9A-F]{6}$/.test(code))return{err:'Room tidak ditemukan.'};
- const key='uc:'+code;
- if(e==='poll'){const r=await R.get(key),p=r&&r.players.find(q=>q.token===token);if(!p)return{kicked:true};
-  if(!due(r)&&Date.now()-p.seen<4000)return{state:view(r,p)}}
- const lock=key+':lock',id=crypto.randomUUID();let got;
- for(let i=0;i<40&&!(got=await R.set(lock,id,{nx:true,px:5000}));i++)await new Promise(z=>setTimeout(z,100));
- if(!got)return{err:'Server sibuk, coba lagi.'};
- try{let r=await R.get(key);
-  if(make)r={code,phase:'lobby',players:[],cfg:{clue:30,talk:60,vote:30,hint:false,guess:true},log:[],chat:[],round:0};
-  if(!r)return{err:'Room tidak ditemukan.'};
-  let p=r.players.find(q=>q.token===token);
-  if(!p){if(e!=='enter')return{kicked:true};if(r.phase!=='lobby'||r.players.length>=20)return{err:'Game sudah mulai atau room penuh.'};
-   p={id:crypto.randomUUID(),token:crypto.randomUUID(),name,score:0,alive:true};r.players.push(p);r.host=r.host||p.id}
-  p.seen=Date.now();if(due(r))NEXT[r.phase](r);
-  const h=r.players.find(q=>q.id===r.host);if(!h||Date.now()-h.seen>20000)r.host=p.id;
-  if(e==='enter')s.emit('token',{code,token:p.token});else if(e!=='poll')act(r,p,e,d,s);
-  await R.set(key,r,{ex:21600});
-  if(!out.kicked)out.state=view(r,p);return out
- }finally{if(await R.get(lock)===id)await R.del(lock)}}
-module.exports=async(req,res)=>{if(req.method!=='POST')return res.status(405).end();
- try{res.status(200).json(await run(req.body||{}))}catch(x){console.error(x);res.status(500).json({err:'Server error. Cek Redis.'})}};
-module.exports.run=run;module.exports.useDb=x=>db=x;
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Undercover</title><link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--fg:#f1efff;--card:#ffffff14;--line:#ffffff30;--acc:#ffca5c}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:500 16px/1.5 Nunito,system-ui,sans-serif;color:var(--fg);background:linear-gradient(#0b1030,#2b1e55) fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+body[data-phase=day]{background:linear-gradient(#1f5f8b,#7a3f56) fixed}
+body[data-phase=end]{background:linear-gradient(#3b1430,#12102b) fixed}
+body>p,#bar{max-width:26rem;margin:.5rem auto;padding:0 1rem;font-size:.85rem}
+#app,#foot{max-width:26rem;margin:auto;padding:0 1rem}
+#app{padding-top:1rem}
+#foot{padding-bottom:1rem}
+body{overscroll-behavior-y:contain}
+body[data-phase=night] #app .sky,body[data-phase=day] #app .sky{font-size:2.5rem}
+#chat h3{margin:.5rem 0}
+h1{font:700 3rem/1.1 'Grenze Gotisch',serif;text-align:center;margin:.3rem 0;color:var(--acc)}
+.sky{font-size:4.5rem;text-align:center;filter:drop-shadow(0 0 1.5rem #ffca5c80)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.8rem 1rem;margin:.7rem 0;text-align:center}
+.role{display:flex;gap:.8rem;align-items:center;text-align:left;border-color:var(--acc)}
+.role span{font-size:2.8rem}
+input,button{width:100%;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:.8rem;padding:.8rem;margin:.3rem 0}
+button{cursor:pointer;font-weight:800}
+button:disabled{cursor:default;opacity:.55}
+.go{background:var(--acc);color:#241600;border:0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.grid button{margin:0;padding:.7rem .2rem;overflow-wrap:anywhere}
+.grid button:disabled{opacity:.8}
+.grid b{display:block;font-size:2rem}
+.grid small{display:block;min-height:1.5em;font-weight:500}
+.grid .can{border-color:var(--acc)}
+.grid .sel{background:#ffca5c45;outline:3px solid var(--acc)}
+.grid .dead{opacity:.35;filter:grayscale(1)}
+#fx{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;font-size:1.3rem;animation:in .3s}
+#fx.kill,#fx.vote{background:#3a0710f5}#fx.save,#fx.guard{background:#08284af5}#fx.seer{background:#210c42f5}
+.stage{position:relative;width:12rem;height:13rem;display:grid;place-items:center;font-size:6rem}
+.stage>*{grid-area:1/1}
+.kill .victim{animation:die 1s 1s forwards}
+.slash{width:14rem;height:.5rem;background:#ff3b4e;box-shadow:0 0 1rem #ff3b4e;rotate:-45deg;scale:0 1;animation:slash .35s .8s forwards}
+.slash+.slash{rotate:45deg;animation-delay:1.1s}
+.kill .stage{animation:shake .5s .9s}
+#fx.vote .stage{width:100%;max-width:24rem;height:auto;display:block;font-size:1rem}
+.vote .stage h3{font:700 2.2rem 'Grenze Gotisch',serif;color:var(--acc);margin:0 0 .5rem}
+.tally{list-style:none;margin:0;padding:0;max-height:65vh;overflow-y:auto;text-align:left}
+.tally li{background:var(--card);border-radius:.8rem;padding:.5rem .8rem;margin:.4rem 0;animation:row .4s both;overflow-wrap:anywhere}
+.tally li>div{display:flex;justify-content:space-between;gap:.5rem}
+.tally i{display:block;height:.5rem;border-radius:1rem;background:#ff3b4e;margin:.2rem 0;animation:bar .8s .4s both}
+.tally small{display:block;line-height:1.4}
+#fx.dusk{background:linear-gradient(#7a3f56,#0b1030)}
+.sun{animation:set 1.5s forwards}
+.moon{animation:rise 1.5s 1s both}
+.shield{font-size:10rem;opacity:.9;animation:shield .8s .3s both}
+.ring{width:8rem;height:8rem;border:.3rem solid #7fd4ff;border-radius:50%;animation:ring 1.2s .6s 3 both}
+.card{width:9rem;height:12rem;transform-style:preserve-3d;animation:flip 1s 1.8s forwards}
+.card>div{position:absolute;inset:0;display:grid;place-items:center;align-content:center;border-radius:1rem;border:.2rem solid #f2c14e;background:#35205f;backface-visibility:hidden}
+.card>div+div{transform:rotateY(180deg);font-size:4rem}
+.card small{font-size:1.2rem}
+.eye{animation:peek 1.8s forwards;z-index:1}
+#fx.deal{background:#140c2ef7}
+#fx.deal .stage{display:block;width:100vw;height:14rem;overflow:hidden;font-size:1rem}
+.strip{display:flex;gap:.6rem;width:max-content;padding:1rem 0;margin-left:calc(50% - 3.5rem);animation:roll 3.5s cubic-bezier(.33,1,.68,1) forwards}
+.rc{flex:none;width:7rem;height:11rem;position:relative;transform-style:preserve-3d}
+.rc>div{position:absolute;inset:0;display:grid;place-items:center;align-content:center;border-radius:1rem;border:.2rem solid #f2c14e;background:repeating-linear-gradient(45deg,#35205f 0 .6rem,#2a184d .6rem 1.2rem);font-size:3rem;backface-visibility:hidden}
+.rc:not(.me){animation:dim .4s 3.6s forwards}
+.rc.me{animation:open 1s 3.8s forwards}
+.rc.me>div+div{transform:rotateY(180deg);background:#35205f}
+.rc small{font-size:1rem}
+@keyframes roll{to{translate:-152rem}}
+@keyframes dim{to{opacity:.15}}
+@keyframes open{to{transform:rotateY(180deg) scale(1.15)}}
+#fx.pagi,#fx.dusk{justify-content:flex-end;overflow:hidden;padding-bottom:5rem}
+#fx.pagi{background:linear-gradient(#27305f,#d9775a 60%,#ffd27a)}
+#fx.pagi .stage,#fx.dusk .stage{position:absolute;inset:0;width:auto;height:auto;display:block;overflow:hidden;font-size:3rem}
+#fx.pagi p,#fx.dusk p{position:relative;margin:0;background:#0b0d22d9;border:1px solid var(--line);border-radius:1rem;padding:.8rem 1rem;max-width:22rem}
+#fx p span{opacity:0;animation:in .3s forwards}
+.stage .judul{position:absolute;top:14%;width:100%;font:700 3.6rem/1.1 'Grenze Gotisch',serif;color:var(--acc);text-shadow:0 .2rem 1rem #000;animation:pop .7s .4s both}
+.stage i{position:absolute;font-style:normal}
+.orb{left:calc(50% - 2.5rem);top:32%;font-size:5rem;animation:rise 2.5s both}
+.awan{left:-6rem;animation:lewat 7s linear both}
+.terbang{left:-4rem;font-size:2rem;animation:lewat 3s linear infinite}
+.desa{bottom:30%;width:100%;font-size:3.2rem;white-space:nowrap;display:flex;justify-content:center}
+.jalan{bottom:27%;left:-3rem;font-size:2.4rem;animation:lewat 6s linear both}
+.kunang{width:.4rem;height:.4rem;border-radius:50%;background:#ffe98a;box-shadow:0 0 .8rem #ffe98a;animation:kelip 1.2s ease-in-out infinite alternate}
+#fx.buang{background:radial-gradient(#5a1420,#0b0614 75%);overflow:hidden}
+.buang .victim{animation:tendang 1.6s .6s cubic-bezier(.5,-.6,.7,1) forwards}
+.buang .cap{font:700 2.4rem 'Grenze Gotisch',serif;color:var(--acc);animation:pop .6s 2s both}
+@keyframes lewat{to{translate:calc(100vw + 10rem)}}
+@keyframes kelip{from{opacity:.1;translate:0 0}to{opacity:1;translate:1rem -1.5rem}}
+@keyframes tendang{to{translate:60vw -70vh;rotate:1080deg;scale:.2;opacity:0}}
+@keyframes in{from{opacity:0}}
+@keyframes die{to{rotate:90deg;translate:0 3rem;filter:grayscale(1);opacity:.35}}
+@keyframes row{from{opacity:0;translate:-2rem}}
+@keyframes bar{from{width:0}}
+@keyframes set{to{translate:0 6rem;opacity:0}}
+@keyframes rise{from{translate:0 6rem;opacity:0}}
+@keyframes slash{to{scale:1 1}}
+@keyframes shake{25%{translate:-1rem}50%{translate:1rem}75%{translate:-.5rem}}
+@keyframes shield{from{scale:3;opacity:0}}
+@keyframes ring{from{scale:.5;opacity:1}to{scale:2.2;opacity:0}}
+@keyframes flip{to{transform:rotateY(180deg)}}
+@keyframes peek{30%{translate:-3rem}60%{translate:3rem}90%{opacity:1}to{opacity:0;scale:2}}
+#chat{max-width:26rem;margin:auto;padding:0 1rem .5rem}
+#log{max-height:11rem;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.4rem 1rem}
+#log p{margin:.3rem 0;overflow-wrap:anywhere}
+#log b{color:var(--acc)}
+#log .wolf b{color:#ff8a95}
+#say{display:flex;gap:.5rem;align-items:center}
+#say button{width:auto}
+/* suasana desa */
+body{padding-bottom:calc(4rem + env(safe-area-inset-bottom))}
+#scene{position:fixed;inset:0;z-index:-1;pointer-events:none}
+#stars{position:absolute;inset:0;background-image:radial-gradient(#fff 1px,transparent 1.6px),radial-gradient(#fffa 1px,transparent 1.4px);background-size:97px 113px,61px 71px;background-position:10px 20px,40px 50px;animation:twinkle 4s ease-in-out infinite alternate}
+body[data-phase=day] #stars{display:none}
+#scene svg{position:absolute;bottom:0;width:100%;height:22vh;fill:#07091c;opacity:.75}
+.box{box-shadow:0 .5rem 1.5rem #0004}
+.go{box-shadow:0 .25rem 0 #a9761f}
+button:not(:disabled):active{translate:0 2px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:.5rem;margin:.4rem 0}
+.cards div{border:2px solid #f2c14e99;border-radius:.8rem;background:linear-gradient(160deg,#3b2a6b,#1a1440);text-align:center;padding:.7rem .4rem;font-size:.85rem;line-height:1.35}
+.cards i{display:block;font-style:normal;font-size:2.2rem}
+.cards b{display:block}
+.cards .soon{border-style:dashed;border-color:#fff5;background:#0005;color:#c9c5e0}
+.cards .soon i{filter:grayscale(1);opacity:.6}
+h3{margin:1rem 0 .2rem}
+#wm{position:fixed;left:50%;translate:-50%;bottom:calc(.6rem + env(safe-area-inset-bottom));z-index:8;white-space:nowrap;background:#0b0d22e6;border:1px solid var(--line);border-radius:2rem;padding:.4rem 1rem;color:var(--fg);font-size:.85rem;text-decoration:none}
+#wm b{color:var(--acc)}
+#mute{position:fixed;top:calc(.6rem + env(safe-area-inset-top));right:.6rem;z-index:10;width:2.8rem;height:2.8rem;padding:0;margin:0;border-radius:50%;background:#0b0d22cc}
+/* menang / kalah */
+#fx.win{background:radial-gradient(#7a5310,#1b1030 75%)}
+#fx.lose{background:radial-gradient(#45101c,#05050c 75%)}
+#fx.win,#fx.lose{overflow:hidden;cursor:pointer}
+#fx h2{font:700 3.5rem/1.1 'Grenze Gotisch',serif;margin:0;animation:pop .7s .2s both}
+#fx.win h2{color:var(--acc)}
+#fx.lose h2{color:#ff6b7a}
+.win .stage{animation:hop .8s ease-in-out infinite alternate}
+.lose .stage{animation:sink 2s .4s forwards}
+.bit{position:absolute;top:-2rem;font-size:1.5rem;z-index:-1;animation:fall linear infinite;pointer-events:none}
+@keyframes twinkle{to{opacity:.35}}
+@keyframes pop{from{scale:3;opacity:0}}
+@keyframes hop{to{translate:0 -1.5rem}}
+@keyframes sink{to{translate:0 2rem;rotate:-12deg;filter:grayscale(1);opacity:.6}}
+@keyframes fall{to{translate:0 110vh;rotate:540deg}}
+@media (prefers-reduced-motion:reduce){#stars,.bit,.win .stage{animation:none}.bit{display:none}}
+#ver{position:fixed;top:calc(.4rem + env(safe-area-inset-top));left:.6rem;z-index:10;font-size:.7rem;opacity:.7;pointer-events:none}
+</style><style>input[type=number]{width:5rem}input[type=checkbox]{width:auto}.grid button small{opacity:.85}#e{text-align:center}</style></head><body>
+<div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div><button id="mute" aria-label="Musik"></button><a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a><div id="app"></div><p id="e" role="alert"></p><div style="height:4rem"></div>
+<script>
+const s=(()=>{const h={};let c={},busy=false;
+ async function call(e,d){try{const r=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({e,d,...c})});const o=await r.json();
+  if(o.token)c=o.token;if(o.kicked)c={};for(const k of['token','err','kicked','state'])if(k in o)h[k]?.(o[k])}catch{h.err?.('Koneksi bermasalah.')}}
+ setTimeout(()=>h.connect?.());setInterval(async()=>{if(c.code&&!busy){busy=true;await call('poll');busy=false}},1500);
+ return{on:(k,f)=>h[k]=f,emit:call}})(),$=i=>document.getElementById(i),esc=t=>String(t??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let G,skew=0,last='';const saved=()=>JSON.parse(sessionStorage.uc||'null'),link=new URLSearchParams(location.search).get('room');
+const b=(t,e,v='',c='')=>`<button class="${c}" data-e="${e}" data-v="${esc(v)}">${t}</button>`,field=(e,h)=>`<input id="${e}" placeholder="${h}">`+b('Kirim',e);
+function view(){if(!G)return`<div class="sky">🕵️</div><h1>Undercover</h1><div class="box"><input id="n" placeholder="Nama kamu" maxlength="16">${link?'':b('Buat room','create','','go')}<input id="k" placeholder="Kode room" value="${esc(link)}">${b('Gabung','join')}</div>`;
+ const host=G.host===G.me,me=G.players.find(p=>p.id===G.me),nm=i=>esc(G.players.find(p=>p.id===i)?.name),face=p=>p.alive?['🧑','👩','🧔','👧','👨','👵'][G.players.indexOf(p)%6]:'💀';
+ if(G.phase==='lobby')return`<div class="sky">🌙</div><h1>Undercover</h1><div class="box">Kode room<h1>${G.code}</h1>${b('Salin link','copy')}</div><div class="grid">${G.players.map(p=>`<button data-e="${host&&p.id!==G.me?'kick':''}" data-v="${p.id}"><b>${face(p)}</b>${esc(p.name)}<small>${p.id===G.host?'👑 host':host?'ketuk: keluarkan':p.online?'online':'offline'}</small></button>`).join('')}</div>`+(host?'<div class="box">'+['clue','talk','vote'].map((k,i)=>`${['Petunjuk','Diskusi','Voting'][i]} (dtk) <input type="number" data-c="${k}" value="${G.cfg[k]}"><br>`).join('')+['hint','guess'].map((k,i)=>`<label><input type="checkbox" data-c="${k}" ${G.cfg[k]?'checked':''}> ${['Petunjuk kategori','Tebak kata'][i]}</label><br>`).join('')+'</div>'+b('Mulai game','start','','go'):'<div class="box">Menunggu host…</div>')+'<div class="box role"><span>🔒</span><div><b>Role rahasia</b><br>Masih dalam pembuatan</div></div>'+b('Keluar','leave');
+ const day=['clue','talk'].includes(G.phase),uc=G.role==='undercover';
+ let h=`<div class="sky">${G.phase==='end'?'🏆':day?'☀️':'🌙'}</div><h1>${{clue:'Petunjuk',talk:'Diskusi',vote:G.tied?'Voting ulang':'Voting',out:'Hasil',guess:'Tebakan',end:(G.winner==='civilian'?'Civilian':'Undercover')+' menang'}[G.phase]}</h1><div class="box">${G.phase==='clue'?'Giliran <b>'+nm(G.turn)+'</b> ':''}<b id="t"></b></div><div class="box role"><span>${uc?'🕵️':'🙂'}</span><div><b>${uc?'Undercover':'Civilian'}</b><br>${G.word?'Kata: <b>'+esc(G.word)+'</b>':'Kamu tidak tahu katanya'} ${G.category?'('+esc(G.category)+')':''}</div></div>`;
+ h+=`<div class="grid">${G.players.map(p=>{const can=G.phase==='vote'&&me.alive&&!me.voted&&p.alive&&p.id!==G.me&&(!G.tied||G.tied.includes(p.id));return`<button class="${can?'can':''} ${p.alive?'':'dead'}" data-e="${can?'vote':''}" data-v="${p.id}"><b>${face(p)}</b>${esc(p.name)} ${G.phase==='vote'&&p.voted?'🗳️':''}<small>${G.log.filter(l=>l.id===p.id).map(l=>esc(l.text)).join(', ')||p.role||''}</small><small>⭐${p.score}</small></button>`}).join('')}</div>`;
+ if(G.phase==='clue'&&G.turn===G.me)h+=field('clue','Satu kata');
+ if(G.phase==='talk')h+='<div class="box">'+(G.chat.map(c=>`<div><b>${esc(c.name)}</b>: ${esc(c.text)}</div>`).join('')||'Belum ada pesan')+'</div>'+(me.alive?field('chat','Pesan'):'');
+ if(G.canGuess&&G.phase!=='end'&&(me.alive||G.phase==='guess'))h+=field('guess','Tebak kata (1x)');
+ if(G.phase==='end'&&host)h+=b('Main lagi','start','','go')+b('Ke lobby','lobby');return h}
+// ---- musik dan efek ----
+const lagu=new Audio('/lobby.mp3');lagu.loop=true;lagu.volume=.5;let track='/lobby.mp3',muted=false,fxOn=false,ac,prev='lobby',queue=[];
+function tone(freq,dur,vol,type='sine',delay=0){
+  if(!ac||muted)return;
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+delay;
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.4,dur/4));g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur);
+}
+// bunyi efek dibuat langsung (tanpa file): nada yang bisa meluncur dan desis
+function hit(f1,f2,delay,dur,vol,type='sine'){
+  if(!ac||muted)return;
+  const t=ac.currentTime+delay,g=ac.createGain();
+  let src;
+  if(type==='noise'){
+    const b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    src=ac.createBufferSource();src.buffer=b;
+    const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(f1,t);f.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    src.connect(f).connect(g);
+  }else{
+    src=ac.createOscillator();src.type=type;src.frequency.setValueAtTime(f1,t);src.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    src.connect(g);
+  }
+  g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  g.connect(ac.destination);src.start(t);src.stop(t+dur);
+}
+const sfx={
+  pagi(){ // kokok ayam lalu lonceng desa
+    hit(500,900,.2,.25,.12,'sawtooth');hit(900,900,.5,.2,.12,'sawtooth');hit(1100,500,.75,.7,.12,'sawtooth');
+    [1.8,2.5].forEach(d=>hit(660,655,d,1.2,.14,'triangle'));
+  },
+  buang(){hit(200,2500,.5,1,.35,'noise');hit(700,90,.6,1.1,.2,'square');hit(120,40,1.8,.6,.45)},
+  deal(){ // bunyi tik melambat mengikuti kartu, lalu kartu terbuka
+    for(let i=1;i<=20;i++)hit(900,500,3.5*(1-Math.cbrt(1-i/21)),.06,.2,'square');
+    [523,659,784,1047].forEach((f,i)=>hit(f,f,3.9+i*.1,1,.15,'triangle'));
+  },
+  kill(){ // lolongan, dua cakaran, lalu jatuh
+    hit(300,620,0,.5,.18,'triangle');hit(620,380,.45,.6,.15,'triangle');
+    hit(4000,600,.8,.3,.5,'noise');hit(4000,600,1.1,.3,.5,'noise');
+    hit(140,40,1.4,.9,.5);
+  },
+  save(){ // tameng berdenting menangkis serangan
+    hit(3000,800,.2,.25,.3,'noise');
+    [880,1318,1760].forEach(f=>hit(f,f,.4,1.3,.14,'triangle'));
+    hit(160,70,.4,.4,.4);
+  },
+  guard(){[392,523,659,784].forEach((f,i)=>hit(f,f,.2+i*.15,.9,.14,'triangle'))},
+  seer(){ // mistis, lalu kilau saat kartu terbuka
+    hit(220,440,0,1.8,.12);hit(227,452,0,1.8,.12);
+    hit(600,3000,1.8,.5,.15,'noise');
+    [1047,1319,1568,2093].forEach((f,i)=>hit(f,f,2.1+i*.1,.8,.1));
+  },
+  vote(){[0,.25,.5].forEach(d=>hit(180,60,d,.2,.4));hit(330,110,.9,.8,.15,'sawtooth')},
+  dusk(){[523,392,262].forEach((f,i)=>hit(f,f,i*.6,1.5,.14))}
+};
+function music(){$('mute').textContent=muted?'🔇':'🔊';if(muted||fxOn)lagu.pause();else lagu.play().catch(()=>{})}
+function next(){const f=queue.shift();if(!f){fxOn=false;return music()}fxOn=true;music();sfx[{deal:'deal',vote:'vote',pagi:'pagi',dusk:'dusk'}[f[0]]]?.();const x=document.createElement('div');x.id='fx';x.className=f[0];x.innerHTML=f[1];document.body.append(x);setTimeout(()=>{x.remove();next()},f[2])}
+function effects(){const p=G?G.phase:'lobby',t=G&&!['lobby','clue','talk'].includes(p)?'/lagu.m4a':p==='lobby'?'/lobby.mp3':'/lagu.m4a';
+ if(t!==track){track=t;lagu.src=t;music()}document.body.dataset.phase=['clue','talk'].includes(p)?'day':p==='end'?'end':'night';
+ if(p===prev)return;const old=prev;prev=p;if(!G)return;const nm=i=>esc(G.players.find(q=>q.id===i)?.name);
+ if(p==='clue'&&['lobby','end'].includes(old)){const uc=G.role==='undercover',ic=uc?'🕵️':'🙂',nmr=uc?'Undercover':'Civilian',back='<div class="rc"><div>🕵️</div></div>';
+  queue.push(['deal','<div class="stage"><div class="strip">'+back.repeat(20)+'<div class="rc me"><div>🕵️</div><div>'+ic+'<small>'+nmr+'</small></div></div>'+back.repeat(3)+'</div></div><p><span style="animation-delay:4.2s">Kamu '+nmr+'. '+(G.word?'Katamu: <b>'+esc(G.word)+'</b>':'Menyamarlah.')+'</span></p>',7000])}
+ else if(p==='clue'&&old==='out')queue.push(['pagi','<div class="stage"><i class="orb">☀️</i><i class="desa">🏠🌳🏡🌲🏠</i></div><p>Ronde baru dimulai</p>',2500]);
+ if(old==='vote'&&['out','guess','end'].includes(p)&&G.result){const c=Object.entries(G.result.counts).sort((a,b)=>b[1]-a[1]),max=c[0]?.[1]||1;
+  queue.push(['vote',`<div class="stage"><h3>Hasil voting</h3><ul class="tally">${c.map(([i,n])=>`<li><div><b>${nm(i)}</b><b>${n} suara</b></div><i style="width:${n/max*100}%"></i><small>🗳️ ${(G.result.by?.[i]||[]).map(nm).join(', ')}</small></li>`).join('')}</ul></div><p>${G.result.out?nm(G.result.out)+' tersingkir':'Seri, tidak ada yang keluar'}</p>`,4500]);
+  if(p==='out')queue.push(['dusk','<div class="stage"><i class="orb sun">☀️</i><i class="orb moon">🌙</i></div><p>Malam tiba…</p>',2800])}
+ if(!fxOn)next()}
+function draw(){effects();const h=view();if(h===last)return;last=h;const old=[...document.querySelectorAll('#app input[id]')].map(i=>[i.id,i.value,i===document.activeElement]);$('app').innerHTML=h;old.forEach(([i,v,f])=>{const x=$(i);if(x){x.value=v;f&&x.focus()}})}
+document.onclick=ev=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(!fxOn)music();if(ev.target.id==='mute'){muted=!muted;return music()}const d=ev.target.closest('[data-e]')?.dataset;if(!d||!d.e)return;$('e').textContent='';
+ if(d.e==='create'||d.e==='join')s.emit('enter',{name:$('n').value,code:d.e==='join'?$('k').value||'-':''});
+ else if(d.e==='copy')navigator.clipboard.writeText(location.origin+'?room='+G.code);
+ else{const i=$(d.e);s.emit(d.e,{id:d.v,text:i?.value});if(i)i.value=''}};
+document.onchange=ev=>{const t=ev.target,k=t.dataset.c;if(k)s.emit('cfg',{[k]:t.type==='checkbox'?t.checked:t.value})};
+s.on('connect',()=>{const v=saved();if(v)s.emit('enter',{...v,name:'x'});});
+s.on('token',v=>sessionStorage.uc=JSON.stringify(v));s.on('state',g=>{G=g;skew=g.now-Date.now();draw()});
+s.on('err',t=>{$('e').textContent=t;if(!G)delete sessionStorage.uc});s.on('kicked',()=>{delete sessionStorage.uc;G=null;draw()});
+setInterval(()=>{if(G&&$('t'))$('t').textContent=G.ends?Math.max(0,Math.ceil((G.ends-Date.now()-skew)/1000))+'s':''},500);draw();music();
+</script></body></html>
