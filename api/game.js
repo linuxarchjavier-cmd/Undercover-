@@ -18,7 +18,7 @@ function voting(r,tied){r.turn=null;r.tied=tied||null;r.players.forEach(p=>p.vot
 function tally(r){const c={};living(r).forEach(p=>p.vote&&(c[p.vote]=(c[p.vote]||0)+1));
  const max=Math.max(0,...Object.values(c)),top=Object.keys(c).filter(k=>c[k]===max);
  if(top.length>1&&!r.tied)return voting(r,top);
- const out=top.length===1?r.players.find(p=>p.id===top[0]):null;r.result={out:out&&out.id,counts:c};
+ const out=top.length===1?r.players.find(p=>p.id===top[0]):null;const by={};living(r).forEach(q=>q.vote&&(by[q.vote]=by[q.vote]||[]).push(q.id));r.result={out:out&&out.id,counts:c,by};
  if(out){out.alive=false;if(out.role==='undercover')living(r).forEach(p=>p.vote===out.id&&p.role==='civilian'&&(p.score+=2));
   if(out.role==='undercover'&&r.cfg.guess&&!out.guessed)return phase(r,'guess',20,()=>check(r))}
  check(r)}
