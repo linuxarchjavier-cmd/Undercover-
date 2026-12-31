@@ -151,7 +151,7 @@ const s=(()=>{const h={};let c={},busy=false;
  return{on:(k,f)=>h[k]=f,emit:call}})(),$=i=>document.getElementById(i),esc=t=>String(t??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 let G,skew=0,last='';const saved=()=>JSON.parse(sessionStorage.uc||'null'),link=new URLSearchParams(location.search).get('room');
 const b=(t,e,v='',c='')=>`<button class="${c}" data-e="${e}" data-v="${esc(v)}">${t}</button>`,field=(e,h)=>`<input id="${e}" placeholder="${h}">`+b('Kirim',e);
-function view(){if(!G)return`<div class="sky">🕵️</div><h1>Undercover</h1><div class="box"><input id="n" placeholder="Nama kamu" maxlength="16">${link?'':b('Buat room','create','','go')}<input id="k" placeholder="Kode room" value="${esc(link)}">${b('Gabung','join')}</div>`;
+function view(){if(!G)return`<div class="sky">🕵️</div><h1>Undercover</h1><div class="box"><input id="n" placeholder="Nama kamu" maxlength="16">${link?'':b('Buat room','create','','go')}<input id="k" placeholder="Kode room" value="${esc(link)}">${b('Gabung','join')}</div>${b('📱 Main 1 HP','solo')}`;
  const host=G.host===G.me,me=G.players.find(p=>p.id===G.me),nm=i=>esc(G.players.find(p=>p.id===i)?.name),face=p=>p.alive?['🧑','👩','🧔','👧','👨','👵'][G.players.indexOf(p)%6]:'💀';
  if(G.phase==='lobby')return`<div class="sky">🌙</div><h1>Undercover</h1><div class="box">Kode room<h1>${G.code}</h1>${b('Salin link','copy')}</div><div class="grid">${G.players.map(p=>`<button data-e="${host&&p.id!==G.me?'kick':''}" data-v="${p.id}"><b>${face(p)}</b>${esc(p.name)}<small>${p.id===G.host?'👑 host':host?'ketuk: keluarkan':p.online?'online':'offline'}</small></button>`).join('')}</div>`+(host?'<div class="box">'+['clue','talk','vote'].map((k,i)=>`${['Petunjuk','Diskusi','Voting'][i]} (dtk) <input type="number" data-c="${k}" value="${G.cfg[k]}"><br>`).join('')+['hint','guess'].map((k,i)=>`<label><input type="checkbox" data-c="${k}" ${G.cfg[k]?'checked':''}> ${['Petunjuk kategori','Tebak kata'][i]}</label><br>`).join('')+'</div>'+b('Mulai game','start','','go'):'<div class="box">Menunggu host…</div>')+'<div class="box role"><span>🔒</span><div><b>Role rahasia</b><br>Masih dalam pembuatan</div></div>'+b('Keluar','leave');
  const day=['clue','talk'].includes(G.phase),uc=G.role==='undercover';
@@ -230,7 +230,36 @@ function effects(){const p=G?G.phase:'lobby',t=G&&!['lobby','clue','talk'].inclu
   if(p==='out')queue.push(['dusk','<div class="stage"><i class="orb sun">☀️</i><i class="orb moon">🌙</i></div><p>Malam tiba…</p>',2800])}
  if(!fxOn)next()}
 function draw(){effects();const h=view();if(h===last)return;last=h;const old=[...document.querySelectorAll('#app input[id]')].map(i=>[i.id,i.value,i===document.activeElement]);$('app').innerHTML=h;old.forEach(([i,v,f])=>{const x=$(i);if(x){x.value=v;f&&x.focus()}})}
-document.onclick=ev=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(!fxOn)music();if(ev.target.id==='mute'){muted=!muted;return music()}const d=ev.target.closest('[data-e]')?.dataset;if(!d||!d.e)return;$('e').textContent='';
+// ---- mode 1 HP (digilir) ----
+let L;const WL='Kucing,Gajah,Ayam,Kelinci,Pisang,Bakso,Sate,Kopi,Martabak,Payung,Kursi,Sepatu,Lampu,Cermin,Dokter,Guru,Pilot,Koki,Petani,Kereta,Sepeda,Kapal,Pesawat,Becak'.split(',');
+const rnd=n=>Math.floor(Math.random()*n),left=()=>L.p.filter(p=>p.alive);
+function solo(e,v){
+ if(e==='solo')L={s:'setup'};
+ else if(e==='solo-exit')L=null;
+ else if(e==='solo-start'){const names=$('names').value.split('\n').map(x=>x.trim().slice(0,16)).filter(Boolean);
+  if(names.length<3||names.length>20){$('e').textContent='Isi 3 sampai 20 nama, satu per baris.';return}
+  const idx=names.map((_,i)=>i).sort(()=>Math.random()-.5).slice(0,Math.max(1,Math.floor(names.length/5)));
+  L={s:'pass',i:0,word:WL[rnd(WL.length)],names,p:names.map((n,i)=>({n,uc:idx.includes(i),alive:true}))}}
+ else if(e==='solo-see')L.s='see';
+ else if(e==='solo-next'){if(++L.i<L.p.length)L.s='pass';else{L.s='talk';L.first=left()[rnd(left().length)].n}}
+ else if(e==='solo-vote')L.s='vote';
+ else if(e==='solo-pick'){L.out=L.p[v];L.out.alive=false;L.s=L.out.uc?'guess':after()}
+ else if(e==='solo-guess'){L.s=$('sg').value.trim().toLowerCase()===L.word.toLowerCase()?(L.win='Undercover','end'):after()}
+ else if(e==='solo-go'){L.s='talk';L.first=left()[rnd(left().length)].n}
+ $('e').textContent='';soloDraw()}
+function after(){const a=left(),u=a.filter(p=>p.uc).length;if(u&&u<a.length-u)return'out';L.win=u?'Undercover':'Civilian';return'end'}
+function soloDraw(){if(!L){last='';return draw()}
+ const p=L.p?.[L.i],head=(i,t)=>`<div class="sky">${i}</div><h1>${t}</h1>`;let h;
+ if(L.s==='setup')h=head('📱','Main 1 HP')+'<div class="box">Tulis nama pemain, satu per baris<textarea id="names" rows="8" style="width:100%;font:inherit;background:transparent;color:inherit"></textarea></div>'+b('Bagikan kartu','solo-start','','go');
+ if(L.s==='pass')h=head('🤫',esc(p.n))+'<div class="box">Serahkan HP ke pemain ini. Yang lain jangan lihat.</div>'+b('Lihat kartuku','solo-see','','go');
+ if(L.s==='see')h=head(p.uc?'🕵️':'🙂',p.uc?'Undercover':'Civilian')+`<div class="box">${p.uc?'Kamu tidak tahu katanya. Menyamarlah.':'Katamu<h1>'+L.word+'</h1>'}</div>`+b('Sembunyikan','solo-next','','go');
+ if(L.s==='talk')h=head('☀️','Diskusi')+`<div class="box">Mulai dari <b>${esc(L.first)}</b>. Tiap orang sebut satu kata, lalu diskusikan.</div>`+b('Voting','solo-vote','','go');
+ if(L.s==='vote')h=head('🌙','Voting')+'<div class="box">Tunjuk bersama, lalu ketuk yang paling banyak dipilih. Kalau seri, voting ulang.</div><div class="grid">'+L.p.map((q,i)=>`<button class="${q.alive?'can':'dead'}" data-e="${q.alive?'solo-pick':''}" data-v="${i}"><b>${q.alive?'🧑':'💀'}</b>${esc(q.n)}</button>`).join('')+'</div>';
+ if(L.s==='guess')h=head('🎯',esc(L.out.n))+'<div class="box">Kamu Undercover! Tebak kata Civilian.<input id="sg"></div>'+b('Tebak','solo-guess','','go');
+ if(L.s==='out')h=head('💥',esc(L.out.n)+' tersingkir')+`<div class="box">Dia ${L.out.uc?'Undercover':'Civilian'}</div>`+b('Lanjut','solo-go','','go');
+ if(L.s==='end')h=head('🏆',L.win+' menang')+`<div class="box">Kata: <b>${L.word}</b><br>${L.p.map(q=>esc(q.n)+': '+(q.uc?'Undercover':'Civilian')).join('<br>')}</div>`+b('Main lagi','solo','','go');
+ document.body.dataset.phase=L.s==='talk'?'day':L.s==='end'?'end':'night';$('app').innerHTML=h+b('Keluar','solo-exit')}
+document.onclick=ev=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(!fxOn)music();if(ev.target.id==='mute'){muted=!muted;return music()}const d=ev.target.closest('[data-e]')?.dataset;if(!d||!d.e)return;if(d.e.startsWith('solo'))return solo(d.e,d.v);$('e').textContent='';
  if(d.e==='create'||d.e==='join')s.emit('enter',{name:$('n').value,code:d.e==='join'?$('k').value||'-':''});
  else if(d.e==='copy')navigator.clipboard.writeText(location.origin+'?room='+G.code);
  else{const i=$(d.e);s.emit(d.e,{id:d.v,text:i?.value});if(i)i.value=''}};
