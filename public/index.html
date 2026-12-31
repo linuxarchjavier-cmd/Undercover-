@@ -1,6 +1,9 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Undercover</title><link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--fg:#f1efff;--card:#ffffff14;--line:#ffffff30;--acc:#ffca5c}
+*{box-sizing:border-box}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Undercover</title><link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--fg:#f1efff;--card:#ffffff14;--line:#ffffff30;--acc:#ffca5c}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;font:500 16px/1.5 Nunito,system-ui,sans-serif;color:var(--fg);background:linear-gradient(#0b1030,#2b1e55) fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 body[data-phase=day]{background:linear-gradient(#1f5f8b,#7a3f56) fixed}
@@ -140,6 +143,93 @@ h3{margin:1rem 0 .2rem}
 @keyframes sink{to{translate:0 2rem;rotate:-12deg;filter:grayscale(1);opacity:.6}}
 @keyframes fall{to{translate:0 110vh;rotate:540deg}}
 @media (prefers-reduced-motion:reduce){#stars,.bit,.win .stage{animation:none}.bit{display:none}}
+#ver{position:fixed;top:calc(.4rem + env(safe-area-inset-top));left:.6rem;z-index:10;font-size:.7rem;opacity:.7;pointer-events:none}
+</style><style>input[type=number]{width:5rem}input[type=checkbox]{width:auto}.grid button small{opacity:.85}#e{text-align:center}</style></head><body>
+<div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div><button id="mute" aria-label="Musik"></button><a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a><div id="app"></div><p id="e" role="alert"></p><div style="height:4rem"></div>
+<script>
+const s=(()=>{const h={};let c={},busy=false;
+ async function call(e,d){try{const r=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({e,d,...c})});const o=await r.json();
+  if(o.token)c=o.token;if(o.kicked)c={};for(const k of['token','err','kicked','state'])if(k in o)h[k]?.(o[k])}catch{h.err?.('Koneksi bermasalah.')}}
+ setTimeout(()=>h.connect?.());setInterval(async()=>{if(c.code&&!busy){busy=true;await call('poll');busy=false}},1500);
+ return{on:(k,f)=>h[k]=f,emit:call}})(),$=i=>document.getElementById(i),esc=t=>String(t??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let G,skew=0,last='';const saved=()=>JSON.parse(sessionStorage.uc||'null'),link=new URLSearchParams(location.search).get('room');
+const b=(t,e,v='',c='')=>`<button class="${c}" data-e="${e}" data-v="${esc(v)}">${t}</button>`,field=(e,h)=>`<input id="${e}" placeholder="${h}">`+b('Kirim',e);
+function view(){if(!G)return`<div class="sky">🕵️</div><h1>Undercover</h1><div class="box"><input id="n" placeholder="Nama kamu" maxlength="16">${link?'':b('Buat room','create','','go')}<input id="k" placeholder="Kode room" value="${esc(link)}">${b('Gabung','join')}</div>${b('📱 Main 1 HP','solo')}`;
+ const host=G.host===G.me,me=G.players.find(p=>p.id===G.me),nm=i=>esc(G.players.find(p=>p.id===i)?.name),face=p=>p.alive?['🧑','👩','🧔','👧','👨','👵'][G.players.indexOf(p)%6]:'💀';
+ if(G.phase==='lobby')return`<div class="sky">🌙</div><h1>Undercover</h1><div class="box">Kode room<h1>${G.code}</h1>${b('Salin link','copy')}</div><div class="grid">${G.players.map(p=>`<button data-e="${host&&p.id!==G.me?'kick':''}" data-v="${p.id}"><b>${face(p)}</b>${esc(p.name)}<small>${p.id===G.host?'👑 host':host?'ketuk: keluarkan':p.online?'online':'offline'}</small></button>`).join('')}</div>`+(host?'<div class="box">'+['clue','talk','vote'].map((k,i)=>`${['Petunjuk','Diskusi','Voting'][i]} (dtk) <input type="number" data-c="${k}" value="${G.cfg[k]}"><br>`).join('')+['hint','guess'].map((k,i)=>`<label><input type="checkbox" data-c="${k}" ${G.cfg[k]?'checked':''}> ${['Petunjuk kategori','Tebak kata'][i]}</label><br>`).join('')+'</div>'+b('Mulai game','start','','go'):'<div class="box">Menunggu host…</div>')+'<div class="box role"><span>🔒</span><div><b>Role rahasia</b><br>Masih dalam pembuatan</div></div>'+b('Keluar','leave');
+ const day=['clue','talk'].includes(G.phase),uc=G.role==='undercover';
+ let h=`<div class="sky">${G.phase==='end'?'🏆':day?'☀️':'🌙'}</div><h1>${{clue:'Petunjuk',talk:'Diskusi',vote:G.tied?'Voting ulang':'Voting',out:'Hasil',guess:'Tebakan',end:(G.winner==='civilian'?'Civilian':'Undercover')+' menang'}[G.phase]}</h1><div class="box">${G.phase==='clue'?'Giliran <b>'+nm(G.turn)+'</b> ':''}<b id="t"></b></div><div class="box role"><span>${uc?'🕵️':'🙂'}</span><div><b>${uc?'Undercover':'Civilian'}</b><br>${G.word?'Kata: <b>'+esc(G.word)+'</b>':'Kamu tidak tahu katanya'} ${G.category?'('+esc(G.category)+')':''}</div></div>`;
+ h+=`<div class="grid">${G.players.map(p=>{const can=G.phase==='vote'&&me.alive&&!me.voted&&p.alive&&p.id!==G.me&&(!G.tied||G.tied.includes(p.id));return`<button class="${can?'can':''} ${p.alive?'':'dead'}" data-e="${can?'vote':''}" data-v="${p.id}"><b>${face(p)}</b>${esc(p.name)} ${G.phase==='vote'&&p.voted?'🗳️':''}<small>${G.log.filter(l=>l.id===p.id).map(l=>esc(l.text)).join(', ')||p.role||''}</small><small>⭐${p.score}</small></button>`}).join('')}</div>`;
+ if(G.phase==='clue'&&G.turn===G.me)h+=field('clue','Satu kata');
+ if(G.phase==='talk')h+='<div class="box">'+(G.chat.map(c=>`<div><b>${esc(c.name)}</b>: ${esc(c.text)}</div>`).join('')||'Belum ada pesan')+'</div>'+(me.alive?field('chat','Pesan'):'');
+ if(G.canGuess&&G.phase!=='end'&&(me.alive||G.phase==='guess'))h+=field('guess','Tebak kata (1x)');
+ if(G.phase==='end'&&host)h+=b('Main lagi','start','','go')+b('Ke lobby','lobby');return h}
+// ---- musik dan efek ----
+const lagu=new Audio('/lobby.mp3');lagu.loop=true;lagu.volume=.5;let track='/lobby.mp3',muted=false,fxOn=false,ac,prev='lobby',queue=[];
+function tone(freq,dur,vol,type='sine',delay=0){
+  if(!ac||muted)return;
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+delay;
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.4,dur/4));g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur);
+}
+// bunyi efek dibuat langsung (tanpa file): nada yang bisa meluncur dan desis
+function hit(f1,f2,delay,dur,vol,type='sine'){
+  if(!ac||muted)return;
+  const t=ac.currentTime+delay,g=ac.createGain();
+  let src;
+  if(type==='noise'){
+    const b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    src=ac.createBufferSource();src.buffer=b;
+    const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(f1,t);f.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    src.connect(f).connect(g);
+  }else{
+    src=ac.createOscillator();src.type=type;src.frequency.setValueAtTime(f1,t);src.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    src.connect(g);
+  }
+  g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  g.connect(ac.destination);src.start(t);src.stop(t+dur);
+}
+const sfx={
+  pagi(){ // kokok ayam lalu lonceng desa
+    hit(500,900,.2,.25,.12,'sawtooth');hit(900,900,.5,.2,.12,'sawtooth');hit(1100,500,.75,.7,.12,'sawtooth');
+    [1.8,2.5].forEach(d=>hit(660,655,d,1.2,.14,'triangle'));
+  },
+  buang(){hit(200,2500,.5,1,.35,'noise');hit(700,90,.6,1.1,.2,'square');hit(120,40,1.8,.6,.45)},
+  deal(){ // bunyi tik melambat mengikuti kartu, lalu kartu terbuka
+    for(let i=1;i<=20;i++)hit(900,500,3.5*(1-Math.cbrt(1-i/21)),.06,.2,'square');
+    [523,659,784,1047].forEach((f,i)=>hit(f,f,3.9+i*.1,1,.15,'triangle'));
+  },
+  kill(){ // lolongan, dua cakaran, lalu jatuh
+    hit(300,620,0,.5,.18,'triangle');hit(620,380,.45,.6,.15,'triangle');
+    hit(4000,600,.8,.3,.5,'noise');hit(4000,600,1.1,.3,.5,'noise');
+    hit(140,40,1.4,.9,.5);
+  },
+  save(){ // tameng berdenting menangkis serangan
+    hit(3000,800,.2,.25,.3,'noise');
+    [880,1318,1760].forEach(f=>hit(f,f,.4,1.3,.14,'triangle'));
+    hit(160,70,.4,.4,.4);
+  },
+  guard(){[392,523,659,784].forEach((f,i)=>hit(f,f,.2+i*.15,.9,.14,'triangle'))},
+  seer(){ // mistis, lalu kilau saat kartu terbuka
+    hit(220,440,0,1.8,.12);hit(227,452,0,1.8,.12);
+    hit(600,3000,1.8,.5,.15,'noise');
+    [1047,1319,1568,2093].forEach((f,i)=>hit(f,f,2.1+i*.1,.8,.1));
+  },
+  vote(){[0,.25,.5].forEach(d=>hit(180,60,d,.2,.4));hit(330,110,.9,.8,.15,'sawtooth')},
+  dusk(){[523,392,262].forEach((f,i)=>hit(f,f,i*.6,1.5,.14))}
+};
+function music(){$('mute').textContent=muted?'🔇':'🔊';if(muted||fxOn)lagu.pause();else lagu.play().catch(()=>{})}
+function next(){const f=queue.shift();if(!f){fxOn=false;return music()}fxOn=true;music();sfx[{deal:'deal',vote:'vote',pagi:'pagi',dusk:'dusk'}[f[0]]]?.();const x=document.createElement('div');x.id='fx';x.className=f[0];x.innerHTML=f[1];document.body.append(x);setTimeout(()=>{x.remove();next()},f[2])}
+function effects(){const p=G?G.phase:'lobby',t=G&&!['lobby','clue','talk'].includes(p)?'/lagu.m4a':p==='lobby'?'/lobby.mp3':'/lagu.m4a';
+ if(t!==track){track=t;lagu.src=t;music()}document.body.dataset.phase=['clue','talk'].includes(p)?'day':p==='end'?'end':'night';
+ if(p===prev)return;const old=prev;prev=p;if(!G)return;const nm=i=>esc(G.players.find(q=>q.id===i)?.name);
+ if(p==='clue'&&['lobby','end'].includes(old)){const uc=G.role==='undercover',ic=uc?'🕵️':'🙂',nmr=uc?'Undercover':'Civilian',back='<div class="rc"><div>🕵️</div></div>';
+  queue.push(['deal','<div class="stage"><div class="strip">'+back.repeat(20)+'<div class="rc me"><div>🕵️</div><div>'+ic+'<small>'+nmr+'</small></div></div>'+back.repeat(3)+'</div></div><p><span style="animation-delay:4.2s">Kamu '+nmr+'. '+(G.word?'Katamu: <b>'+esc(G.word)+'</b>':'Menyamarlah.')+'</span></p>',7000])}
+ else if(p==='clue'&&old==='out')queue.push(['pagi','<div class="stage"><i class="orb">☀️</i><i class="desa">🏠🌳🏡🌲🏠</i></div><p>Ronde baru dimulai</p>',2500]);
+ if(old==='vote'&&['out','guess','end'].includes(p)&&G.result){const c=Object.entries(G.result.counts).sort((a,b)=>b[1]-a[1]),max=c[0]?.[1]||1;
+  queue.push(['vote',`<div class="stage"><h3>Hasil voting</h3><ul class="tally">${c.map(([i,n])=>`<li><div><b>${nm(i)}</b><b>${n} suara</b></div><i style="width:${n/max*100}%"></i><small>🗳️ ${(G.result.by?.[i]||[]).map(nm).join(', ')}</small></li>`).join('')}</ul></div><p>${G.result.out?nm(G.result.out)+' tersingkir':'Seri, tidak ada yang keluar'}</p>`,4500])}
 #ver{position:fixed;top:calc(.4rem + env(safe-area-inset-top));left:.6rem;z-index:10;font-size:.7rem;opacity:.7;pointer-events:none}
 </style><style>input[type=number]{width:5rem}input[type=checkbox]{width:auto}.grid button small{opacity:.85}#e{text-align:center}</style></head><body>
 <div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div><button id="mute" aria-label="Musik"></button><a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a><div id="app"></div><p id="e" role="alert"></p><div style="height:4rem"></div>
