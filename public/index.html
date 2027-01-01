@@ -149,9 +149,10 @@ const s=(()=>{const h={};let c={},busy=false,acts=0,ver=0;
   if(o.token)c=o.token;if(o.kicked)c={};for(const k of['token','err','kicked','state'])if(k in o)h[k]?.(o[k])}catch{h.err?.('Koneksi bermasalah, mencoba lagi…')}finally{if(!poll)acts--}}
  setTimeout(()=>h.connect?.());setInterval(async()=>{if(c.code&&!busy&&!acts&&!document.hidden){busy=true;await call('poll');busy=false}},1200);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&c.code)call('poll')});
  return{on:(k,f)=>h[k]=f,emit:call}})(),$=i=>document.getElementById(i),esc=t=>String(t??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-let G,skew=0,last='';const saved=()=>JSON.parse(sessionStorage.uc||'null'),link=new URLSearchParams(location.search).get('room');
+let G,skew=0,last='';const saved=()=>{try{return JSON.parse(localStorage.uc||'null')}catch{return null}},simpan=v=>{try{v?localStorage.uc=JSON.stringify(v):localStorage.removeItem('uc')}catch{}},link=new URLSearchParams(location.search).get('room');
 const b=(t,e,v='',c='')=>`<button class="${c}" data-e="${e}" data-v="${esc(v)}">${t}</button>`,field=(e,h)=>`<input id="${e}" placeholder="${h}">`+b('Kirim',e);
-function view(){if(!G)return`<div class="sky">🕵️</div><h1>Undercover</h1><div class="box"><input id="n" placeholder="Nama kamu" maxlength="16">${link?'':b('Buat room','create','','go')}<input id="k" placeholder="Kode room" value="${esc(link)}">${b('Gabung','join')}</div>${b('📱 Main 1 HP','solo')}`;
+function relog(){const v=saved();return v&&(!link||link.toUpperCase()===v.code)?`<div class="box role"><div style="width:100%;text-align:center">Kamu tadi ada di room <b>${esc(v.code)}</b>${v.name?' sebagai <b>'+esc(v.name)+'</b>':''}${b('Masuk lagi','relog','','go')}${b('Abaikan','forget')}</div></div>`:''}
+function view(){if(!G)return`<div class="sky">🕵️</div><h1>Undercover</h1>${relog()}<div class="box"><input id="n" placeholder="Nama kamu" maxlength="16">${link?'':b('Buat room','create','','go')}<input id="k" placeholder="Kode room" value="${esc(link)}">${b('Gabung','join')}</div>${b('📱 Main 1 HP','solo')}`;
  const host=G.host===G.me,me=G.players.find(p=>p.id===G.me),nm=i=>esc(G.players.find(p=>p.id===i)?.name),face=p=>p.alive?['🧑','👩','🧔','👧','👨','👵'][G.players.indexOf(p)%6]:'💀';
  if(G.phase==='lobby')return`<div class="sky">🌙</div><h1>Undercover</h1><div class="box">Kode room<h1>${G.code}</h1>${b('Salin link','copy')}</div><div class="grid">${G.players.map(p=>`<button data-e="${host&&p.id!==G.me?'kick':''}" data-v="${p.id}"><b>${face(p)}</b>${esc(p.name)}<small>${p.id===G.host?'👑 host':host?'ketuk: keluarkan':p.online?'online':'offline'}</small></button>`).join('')}</div>`+(host?'<div class="box">Tema<select data-c="theme">'+opts(G.cfg.theme)+'</select>'+['clue','talk','vote'].map((k,i)=>`${['Petunjuk','Diskusi','Voting'][i]} (dtk) <input type="number" data-c="${k}" value="${G.cfg[k]}"><br>`).join('')+['hint','guess'].map((k,i)=>`<label><input type="checkbox" data-c="${k}" ${G.cfg[k]?'checked':''}> ${['Petunjuk kategori','Tebak kata'][i]}</label><br>`).join('')+'</div>'+b('Mulai game','start','','go'):'<div class="box">Menunggu host…</div>')+'<div class="box role"><span>🔒</span><div><b>Role rahasia</b><br>Masih dalam pembuatan</div></div>'+b('Keluar','leave');
  const day=['clue','talk'].includes(G.phase),uc=G.role==='undercover';
@@ -280,14 +281,15 @@ function soloDraw(){if(!L){last='';return draw()}
  document.body.dataset.phase=L.s==='talk'?'day':L.s==='end'?'end':'night';$('app').innerHTML=h+b('Keluar','solo-exit');const k='solo'+L.s+(L.i??'');if(k!==seen){seen=k;masuk()}}
 document.onclick=ev=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const stuck=lagu.paused;if(!fxOn)music();if(ev.target.id==='mute'){if(stuck&&!muted)return;muted=!muted;return music()}const d=ev.target.closest('[data-e]')?.dataset;if(!d||!d.e)return;if(d.e.startsWith('solo'))return solo(d.e,d.v);$('e').textContent='';
  if(d.e==='create'||d.e==='join')s.emit('enter',{name:$('n').value,code:d.e==='join'?$('k').value||'-':''});
+ else if(d.e==='relog'){const v=saved();if(v)s.emit('enter',{...v,name:v.name||'Pemain'})}
+ else if(d.e==='forget'){simpan();draw()}
  else if(d.e==='copy')navigator.clipboard.writeText(location.origin+'?room='+G.code).then(()=>$('e').textContent='Link room tersalin').catch(()=>$('e').textContent='Gagal menyalin, bagikan kode roomnya');
  else{const i=$(d.e);s.emit(d.e,{id:d.v,text:i?.value});if(i)i.value=''}};
 document.onkeydown=ev=>{const t=ev.target;if(ev.key!=='Enter'||ev.isComposing||t.tagName!=='INPUT')return;const x=t.id==='n'?document.querySelector('[data-e=create],[data-e=join]'):t.id==='k'?document.querySelector('[data-e=join]'):t.id==='sg'?document.querySelector('[data-e=solo-guess]'):document.querySelector('[data-e="'+t.id+'"]');x?.click()};
 new MutationObserver(()=>{clearTimeout(window.eT);if($('e').textContent)window.eT=setTimeout(()=>$('e').textContent='',3500)}).observe($('e'),{childList:true});
 document.onchange=ev=>{const t=ev.target,k=t.dataset.c;if(k)s.emit('cfg',{[k]:t.type==='checkbox'?t.checked:t.value})};
-s.on('connect',()=>{const v=saved();if(v)s.emit('enter',{...v,name:'x'});});
-s.on('token',v=>sessionStorage.uc=JSON.stringify(v));s.on('state',g=>{G=g;skew=g.now-Date.now();draw()});
-s.on('err',t=>{$('e').textContent=t;if(!G)delete sessionStorage.uc});s.on('kicked',()=>{delete sessionStorage.uc;G=null;draw()});
+s.on('token',v=>simpan(v));s.on('state',g=>{G=g;const v=saved(),saya=g.players.find(p=>p.id===g.me);if(v&&saya&&v.code===g.code&&v.name!==saya.name)simpan({...v,name:saya.name});skew=g.now-Date.now();draw()});
+s.on('err',t=>{$('e').textContent=t;if(!G&&t==='Room tidak ditemukan.'){simpan();draw()}});s.on('kicked',()=>{simpan();G=null;draw()});
 setInterval(tick,250);draw();music();
 </script><style>
 .stp{display:inline-flex;align-items:center;gap:.5rem;margin-left:.5rem}.stp button{width:2.8rem;margin:.15rem 0}.stp b{width:2.5rem}
