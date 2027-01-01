@@ -3,10 +3,11 @@ let db;const redis=()=>db||(db=new(require('@upstash/redis').Redis)({url:process
 const T={"Hewan":"Kucing,Harimau|Ayam,Bebek|Kuda,Zebra|Kelinci,Hamster|Gajah,Badak","Hewan Laut":"Hiu,Paus|Cumi,Gurita|Udang,Lobster|Lumba-lumba,Anjing laut|Kepiting,Rajungan","Serangga":"Lebah,Tawon|Semut,Rayap|Kupu-kupu,Ngengat|Nyamuk,Lalat|Jangkrik,Belalang","Makanan":"Bakso,Siomay|Sate,Steak|Nasi goreng,Mie goreng|Rendang,Semur|Soto,Sop","Minuman":"Kopi,Teh|Susu,Yogurt|Jus,Sirup|Soda,Air kelapa|Cokelat panas,Cappuccino","Buah":"Pisang,Mangga|Jeruk,Lemon|Apel,Pir|Semangka,Melon|Durian,Nangka","Sayur":"Bayam,Kangkung|Wortel,Lobak|Kubis,Sawi|Tomat,Cabai|Timun,Terong","Jajanan":"Martabak,Terang bulan|Cilok,Cireng|Donat,Bagel|Klepon,Onde-onde|Keripik,Kerupuk","Bumbu Dapur":"Garam,Gula|Bawang merah,Bawang putih|Kunyit,Jahe|Kecap,Saus|Lada,Ketumbar","Benda":"Payung,Jas hujan|Cermin,Kaca|Tas,Koper|Lampu,Lilin|Sepatu,Sandal","Perabot":"Kursi,Sofa|Meja,Lemari|Kasur,Bantal|Karpet,Tikar|Rak,Laci","Alat Dapur":"Wajan,Panci|Sendok,Garpu|Pisau,Gunting|Blender,Mixer|Kompor,Oven","Alat Sekolah":"Pensil,Pulpen|Buku,Majalah|Penggaris,Busur|Penghapus,Tipe-x|Papan tulis,Proyektor","Pakaian":"Jaket,Sweter|Topi,Helm|Kaos,Kemeja|Celana,Rok|Sarung,Selimut","Elektronik":"HP,Tablet|Laptop,Komputer|TV,Monitor|Kipas,AC|Headset,Speaker","Internet":"YouTube,TikTok|WhatsApp,Telegram|Instagram,Facebook|Email,SMS|WiFi,Bluetooth","Profesi":"Guru,Dosen|Dokter,Perawat|Pilot,Masinis|Koki,Barista|Polisi,Satpam","Transportasi":"Motor,Sepeda|Kereta,Bus|Kapal,Perahu|Pesawat,Helikopter|Becak,Delman","Tempat":"Hotel,Kos|Bioskop,Teater|Pasar,Mal|Kafe,Restoran|Bandara,Stasiun","Alam":"Pantai,Danau|Gunung,Bukit|Sungai,Selokan|Hutan,Kebun|Gua,Terowongan","Cuaca dan Langit":"Hujan,Gerimis|Awan,Kabut|Bulan,Matahari|Petir,Kilat|Bintang,Planet","Olahraga":"Futsal,Sepak bola|Badminton,Tenis|Voli,Basket|Renang,Selam|Silat,Karate","Musik":"Gitar,Biola|Drum,Gendang|Piano,Organ|Dangdut,Pop|Suling,Terompet","Permainan":"Catur,Halma|Ludo,Monopoli|Petak umpet,Kejar-kejaran|Layangan,Balon|Kelereng,Bekel","Hiburan":"Film,Sinetron|Komik,Novel|Konser,Festival|Sulap,Sirkus|Karaoke,Radio","Tubuh":"Tangan,Kaki|Hidung,Mulut|Alis,Bulu mata|Gigi,Kuku|Siku,Lutut","Rumah":"Pintu,Jendela|Atap,Plafon|Dapur,Ruang makan|Teras,Balkon|Tangga,Lift","Acara":"Ulang tahun,Pernikahan|Lebaran,Natal|Wisuda,Upacara|Arisan,Reuni|Piknik,Kemah","Negara":"Indonesia,Malaysia|Jepang,Korea|Inggris,Amerika|Mesir,Arab Saudi|Brasil,Argentina","Fantasi":"Vampir,Zombie|Peri,Malaikat|Naga,Dinosaurus|Pocong,Kuntilanak|Penyihir,Dukun"};
 const WORDS=Object.fromEntries(Object.entries(T).map(([k,v])=>[k,v.split(/[|,]/)]));
 const pick=a=>a[crypto.randomInt(a.length)],norm=s=>String(s||'').trim().toLowerCase();
+const AV=/^[cwl][0-7]$/;
 const living=r=>r.players.filter(p=>p.alive&&p.role);
 function view(r,p){const end=r.phase==='end';return{code:r.code,phase:r.phase,host:r.host,me:p.id,cfg:r.cfg,turn:r.turn,ends:r.ends,now:Date.now(),round:r.round,log:r.log,chat:r.chat,result:r.result,winner:r.winner,
  role:p.role,word:p.role==='civilian'||end?r.word:null,category:end||p.role==='civilian'||r.cfg.hint?r.category:null,canGuess:p.role==='undercover'&&!p.guessed&&r.cfg.guess,
- tied:r.tied,players:r.players.map(q=>({id:q.id,name:q.name,alive:q.alive,online:Date.now()-q.seen<8000,score:q.score,voted:q.vote!=null,role:end||!q.alive?q.role:null}))}}
+ tied:r.tied,players:r.players.map(q=>({id:q.id,name:q.name,av:q.av,alive:q.alive,online:Date.now()-q.seen<8000,score:q.score,voted:q.vote!=null,role:end||!q.alive?q.role:null}))}}
 function phase(r,name,sec){r.phase=name;r.ends=sec?Date.now()+sec*1000:0}
 function start(r){const ids=r.players.map(p=>p.id);for(let i=ids.length-1;i>0;i--){const j=crypto.randomInt(i+1);[ids[i],ids[j]]=[ids[j],ids[i]]}
  const n=Math.max(1,Math.floor(ids.length/5)),bad=ids.slice(0,n);
@@ -30,6 +31,7 @@ const NEXT={clue:r=>clue(r,'(terlewat)'),talk:r=>voting(r),vote:r=>tally(r),gues
 const due=r=>r.ends&&Date.now()>=r.ends;
 function act(r,p,e,d,s){const h={},on=(k,f)=>h[k]=f,ok=()=>r.players.includes(p),host=()=>ok()&&r.host===p.id;
  on('cfg',d=>{if(!host()||r.phase!=='lobby')return;for(const k of['clue','talk','vote'])if(d[k])r.cfg[k]=Math.min(180,Math.max(10,+d[k]||30));if(d.theme==='Acak'||Object.hasOwn(WORDS,d.theme))r.cfg.theme=d.theme;for(const k of['hint','guess'])if(k in d)r.cfg[k]=!!d[k]});
+ on('av',({id})=>{if(ok()&&['lobby','end'].includes(r.phase)&&AV.test(id))p.av=id});
  on('start',()=>{if(host()&&['lobby','end'].includes(r.phase)&&r.players.length>=3)start(r)});
  on('lobby',()=>{if(host()&&r.phase==='end'){r.phase='lobby';r.players.forEach(q=>{q.role=null;q.alive=true;q.vote=null})}});
  on('clue',({text})=>{text=String(text||'').trim();if(!ok()||r.phase!=='clue'||r.turn!==p.id)return;
@@ -60,7 +62,7 @@ async function run({e,d={},code,token}){const R=redis(),out={};const s={emit:(k,
   let p=r.players.find(q=>q.token===token);
   if(!p){if(e!=='enter')return{kicked:true};if(r.phase!=='lobby'||r.players.length>=20)return{err:'Game sudah mulai atau room penuh.'};
    p={id:crypto.randomUUID(),token:crypto.randomUUID(),name,score:0,alive:true};r.players.push(p);r.host=r.host||p.id}
-  p.seen=Date.now();if(due(r))NEXT[r.phase](r);
+  if(e==='enter'&&AV.test(d.av))p.av=d.av;p.seen=Date.now();if(due(r))NEXT[r.phase](r);
   const h=r.players.find(q=>q.id===r.host);if(!h||Date.now()-h.seen>20000)r.host=p.id;
   if(e==='enter')s.emit('token',{code,token:p.token});else if(e!=='poll')act(r,p,e,d,s);
   await R.set(key,r,{ex:21600});
