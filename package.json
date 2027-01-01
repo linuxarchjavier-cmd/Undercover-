@@ -1,6 +1,6 @@
 {
   "name": "undercover",
-  "version": "0.2.0",
+  "version": "1.0.4",
   "engines": { "node": "22.x" },
   "scripts": { "test": "node test.js" },
   "dependencies": { "@upstash/redis": "1.35.3" }
