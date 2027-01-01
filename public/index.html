@@ -142,12 +142,12 @@ h3{margin:1rem 0 .2rem}
 @media (prefers-reduced-motion:reduce){#stars,.bit,.win .stage{animation:none}.bit{display:none}}
 #ver{position:fixed;top:calc(.4rem + env(safe-area-inset-top));left:.6rem;z-index:10;font-size:.7rem;opacity:.7;pointer-events:none}
 </style><style>select{width:100%;font:inherit;padding:.8rem;border-radius:.8rem;background:#1b1a40;color:var(--fg);border:1px solid var(--line)}input[type=number]{width:5rem}input[type=checkbox]{width:auto}.grid button small{opacity:.85}#e{text-align:center}</style></head><body>
-<div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div><button id="mute" aria-label="Musik"></button><a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a><div id="app"></div><p id="e" role="alert"></p><div style="height:4rem"></div>
+<div id="ver">v1.0.4 (2027)</div><div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div><button id="mute" aria-label="Musik"></button><a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a><div id="app"></div><p id="e" role="alert"></p><div style="height:4rem"></div>
 <script>
-const s=(()=>{const h={};let c={},busy=false;
- async function call(e,d){try{const r=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({e,d,...c})});const o=await r.json();
-  if(o.token)c=o.token;if(o.kicked)c={};for(const k of['token','err','kicked','state'])if(k in o)h[k]?.(o[k])}catch{h.err?.('Koneksi bermasalah.')}}
- setTimeout(()=>h.connect?.());setInterval(async()=>{if(c.code&&!busy){busy=true;await call('poll');busy=false}},1500);
+const s=(()=>{const h={};let c={},busy=false,acts=0,ver=0;
+ async function call(e,d){const poll=e==='poll';if(!poll){acts++;ver++}const v=ver;try{const r=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({e,d,...c})});const o=await r.json();if(poll&&(v!==ver||acts))return;
+  if(o.token)c=o.token;if(o.kicked)c={};for(const k of['token','err','kicked','state'])if(k in o)h[k]?.(o[k])}catch{h.err?.('Koneksi bermasalah, mencoba lagi…')}finally{if(!poll)acts--}}
+ setTimeout(()=>h.connect?.());setInterval(async()=>{if(c.code&&!busy&&!acts&&!document.hidden){busy=true;await call('poll');busy=false}},1200);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&c.code)call('poll')});
  return{on:(k,f)=>h[k]=f,emit:call}})(),$=i=>document.getElementById(i),esc=t=>String(t??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 let G,skew=0,last='';const saved=()=>JSON.parse(sessionStorage.uc||'null'),link=new URLSearchParams(location.search).get('room');
 const b=(t,e,v='',c='')=>`<button class="${c}" data-e="${e}" data-v="${esc(v)}">${t}</button>`,field=(e,h)=>`<input id="${e}" placeholder="${h}">`+b('Kirim',e);
@@ -155,10 +155,10 @@ function view(){if(!G)return`<div class="sky">🕵️</div><h1>Undercover</h1><d
  const host=G.host===G.me,me=G.players.find(p=>p.id===G.me),nm=i=>esc(G.players.find(p=>p.id===i)?.name),face=p=>p.alive?['🧑','👩','🧔','👧','👨','👵'][G.players.indexOf(p)%6]:'💀';
  if(G.phase==='lobby')return`<div class="sky">🌙</div><h1>Undercover</h1><div class="box">Kode room<h1>${G.code}</h1>${b('Salin link','copy')}</div><div class="grid">${G.players.map(p=>`<button data-e="${host&&p.id!==G.me?'kick':''}" data-v="${p.id}"><b>${face(p)}</b>${esc(p.name)}<small>${p.id===G.host?'👑 host':host?'ketuk: keluarkan':p.online?'online':'offline'}</small></button>`).join('')}</div>`+(host?'<div class="box">Tema<select data-c="theme">'+opts(G.cfg.theme)+'</select>'+['clue','talk','vote'].map((k,i)=>`${['Petunjuk','Diskusi','Voting'][i]} (dtk) <input type="number" data-c="${k}" value="${G.cfg[k]}"><br>`).join('')+['hint','guess'].map((k,i)=>`<label><input type="checkbox" data-c="${k}" ${G.cfg[k]?'checked':''}> ${['Petunjuk kategori','Tebak kata'][i]}</label><br>`).join('')+'</div>'+b('Mulai game','start','','go'):'<div class="box">Menunggu host…</div>')+'<div class="box role"><span>🔒</span><div><b>Role rahasia</b><br>Masih dalam pembuatan</div></div>'+b('Keluar','leave');
  const day=['clue','talk'].includes(G.phase),uc=G.role==='undercover';
- let h=`<div class="sky">${G.phase==='end'?'🏆':day?'☀️':'🌙'}</div><h1>${{clue:'Petunjuk',talk:'Diskusi',vote:G.tied?'Voting ulang':'Voting',out:'Hasil',guess:'Tebakan',end:(G.winner==='civilian'?'Civilian':'Undercover')+' menang'}[G.phase]}</h1><div class="box">${G.phase==='clue'?'Giliran <b>'+nm(G.turn)+'</b> ':''}<b id="t"></b></div><div class="box role"><span>${uc?'🕵️':'🙂'}</span><div><b>${uc?'Undercover':'Civilian'}</b><br>${G.word?'Kata: <b>'+esc(G.word)+'</b>':'Kamu tidak tahu katanya'} ${G.category?'('+esc(G.category)+')':''}</div></div>`;
- h+=`<div class="grid">${G.players.map(p=>{const can=G.phase==='vote'&&me.alive&&!me.voted&&p.alive&&p.id!==G.me&&(!G.tied||G.tied.includes(p.id));return`<button class="${can?'can':''} ${p.alive?'':'dead'}" data-e="${can?'vote':''}" data-v="${p.id}"><b>${face(p)}</b>${esc(p.name)} ${G.phase==='vote'&&p.voted?'🗳️':''}<small>${G.log.filter(l=>l.id===p.id).map(l=>esc(l.text)).join(', ')||p.role||''}</small><small>⭐${p.score}</small></button>`}).join('')}</div>`;
+ let h=`<div class="sky">${G.phase==='end'?'🏆':day?'☀️':'🌙'}</div><h1>${{clue:'Petunjuk',talk:'Diskusi',vote:G.tied?'Voting ulang':'Voting',out:'Hasil',guess:'Tebakan',end:(G.winner==='civilian'?'Civilian':'Undercover')+' menang'}[G.phase]}</h1><div class="box">${G.phase==='clue'?'Giliran <b>'+nm(G.turn)+'</b> ':''}<b id="t"></b><div class="bar"><i id="tb"></i></div></div><div class="box role"><span>${uc?'🕵️':'🙂'}</span><div><b>${uc?'Undercover':'Civilian'}</b><br>${G.word?'Kata: <b>'+esc(G.word)+'</b>':'Kamu tidak tahu katanya'} ${G.category?'('+esc(G.category)+')':''}</div></div>`;
+ h+=`<div class="grid">${G.players.map(p=>{const can=G.phase==='vote'&&me.alive&&!me.voted&&p.alive&&p.id!==G.me&&(!G.tied||G.tied.includes(p.id));return`<button class="${can?'can':''} ${p.alive?'':'dead'} ${G.phase==='clue'&&G.turn===p.id?'now':''}" data-e="${can?'vote':''}" data-v="${p.id}"><b>${face(p)}</b>${esc(p.name)} ${G.phase==='vote'&&p.voted?'🗳️':''}<small>${G.log.filter(l=>l.id===p.id).map(l=>esc(l.text)).join(', ')||p.role||''}</small><small>⭐${p.score}</small></button>`}).join('')}</div>`;
  if(G.phase==='clue'&&G.turn===G.me)h+=field('clue','Satu kata');
- if(G.phase==='talk')h+='<div class="box">'+(G.chat.map(c=>`<div><b>${esc(c.name)}</b>: ${esc(c.text)}</div>`).join('')||'Belum ada pesan')+'</div>'+(me.alive?field('chat','Pesan'):'');
+ if(G.phase==='talk')h+='<div class="box" id="obrolan">'+(G.chat.map(c=>`<div><b>${esc(c.name)}</b>: ${esc(c.text)}</div>`).join('')||'Belum ada pesan')+'</div>'+(me.alive?field('chat','Pesan'):'');
  if(G.canGuess&&G.phase!=='end'&&(me.alive||G.phase==='guess'))h+=field('guess','Tebak kata (1x)');
  if(G.phase==='end'&&host)h+=b('Main lagi','start','','go')+b('Ke lobby','lobby');return h}
 // ---- musik dan efek ----
@@ -229,7 +229,11 @@ function effects(){const p=G?G.phase:'lobby',t=G&&!['lobby','clue','talk'].inclu
   queue.push(['vote',`<div class="stage"><h3>Hasil voting</h3><ul class="tally">${c.map(([i,n])=>`<li><div><b>${nm(i)}</b><b>${n} suara</b></div><i style="width:${n/max*100}%"></i><small>🗳️ ${(G.result.by?.[i]||[]).map(nm).join(', ')}</small></li>`).join('')}</ul></div><p>${G.result.out?nm(G.result.out)+' tersingkir':'Seri, tidak ada yang keluar'}</p>`,4500]);
   if(p==='out')queue.push(['dusk','<div class="stage"><i class="orb sun">☀️</i><i class="orb moon">🌙</i></div><p>Malam tiba…</p>',2800])}
  if(!fxOn)next()}
-function draw(){effects();const h=view();if(h===last)return;last=h;const old=[...document.querySelectorAll('#app input[id]')].map(i=>[i.id,i.value,i===document.activeElement]);$('app').innerHTML=h;old.forEach(([i,v,f])=>{const x=$(i);if(x){x.value=v;f&&x.focus()}})}
+function draw(){effects();const h=view();if(h===last)return;last=h;const old=[...document.querySelectorAll('#app input[id]')].map(i=>[i.id,i.value,i===document.activeElement]);$('app').innerHTML=h;old.forEach(([i,v,f])=>{const x=$(i);if(x){x.value=v;f&&x.focus({preventScroll:true})}});const o=$('obrolan');if(o)o.scrollTop=o.scrollHeight;
+ const k=G?G.phase+G.round:'home';if(k!==seen){seen=k;masuk();if(G&&G.phase==='clue'&&G.turn===G.me)navigator.vibrate?.(120)}tick()}
+let seen='';function masuk(){const a=$('app');a.classList.remove('masuk');void a.offsetWidth;a.classList.add('masuk');scrollTo({top:0,behavior:'smooth'})}
+function tick(){if(!G||!$('t'))return;const sisa=G.ends?Math.max(0,(G.ends-Date.now()-skew)/1000):0,total={clue:G.cfg.clue,talk:G.cfg.talk,vote:G.cfg.vote,guess:20,out:7}[G.phase];
+ $('t').textContent=G.ends?Math.ceil(sisa)+'s':'';$('tb').style.width=total&&G.ends?Math.min(100,sisa/total*100)+'%':'0';$('tb').parentNode.classList.toggle('mepet',!!G.ends&&sisa<=5)}
 // ---- mode 1 HP (digilir) ----
 let L,C={n:4,u:1,m:0,d:0,j:0},N=[];
 const TM={"Hewan":"Kucing,Harimau|Ayam,Bebek|Kuda,Zebra|Kelinci,Hamster|Gajah,Badak","Hewan Laut":"Hiu,Paus|Cumi,Gurita|Udang,Lobster|Lumba-lumba,Anjing laut|Kepiting,Rajungan","Serangga":"Lebah,Tawon|Semut,Rayap|Kupu-kupu,Ngengat|Nyamuk,Lalat|Jangkrik,Belalang","Makanan":"Bakso,Siomay|Sate,Steak|Nasi goreng,Mie goreng|Rendang,Semur|Soto,Sop","Minuman":"Kopi,Teh|Susu,Yogurt|Jus,Sirup|Soda,Air kelapa|Cokelat panas,Cappuccino","Buah":"Pisang,Mangga|Jeruk,Lemon|Apel,Pir|Semangka,Melon|Durian,Nangka","Sayur":"Bayam,Kangkung|Wortel,Lobak|Kubis,Sawi|Tomat,Cabai|Timun,Terong","Jajanan":"Martabak,Terang bulan|Cilok,Cireng|Donat,Bagel|Klepon,Onde-onde|Keripik,Kerupuk","Bumbu Dapur":"Garam,Gula|Bawang merah,Bawang putih|Kunyit,Jahe|Kecap,Saus|Lada,Ketumbar","Benda":"Payung,Jas hujan|Cermin,Kaca|Tas,Koper|Lampu,Lilin|Sepatu,Sandal","Perabot":"Kursi,Sofa|Meja,Lemari|Kasur,Bantal|Karpet,Tikar|Rak,Laci","Alat Dapur":"Wajan,Panci|Sendok,Garpu|Pisau,Gunting|Blender,Mixer|Kompor,Oven","Alat Sekolah":"Pensil,Pulpen|Buku,Majalah|Penggaris,Busur|Penghapus,Tipe-x|Papan tulis,Proyektor","Pakaian":"Jaket,Sweter|Topi,Helm|Kaos,Kemeja|Celana,Rok|Sarung,Selimut","Elektronik":"HP,Tablet|Laptop,Komputer|TV,Monitor|Kipas,AC|Headset,Speaker","Internet":"YouTube,TikTok|WhatsApp,Telegram|Instagram,Facebook|Email,SMS|WiFi,Bluetooth","Profesi":"Guru,Dosen|Dokter,Perawat|Pilot,Masinis|Koki,Barista|Polisi,Satpam","Transportasi":"Motor,Sepeda|Kereta,Bus|Kapal,Perahu|Pesawat,Helikopter|Becak,Delman","Tempat":"Hotel,Kos|Bioskop,Teater|Pasar,Mal|Kafe,Restoran|Bandara,Stasiun","Alam":"Pantai,Danau|Gunung,Bukit|Sungai,Selokan|Hutan,Kebun|Gua,Terowongan","Cuaca dan Langit":"Hujan,Gerimis|Awan,Kabut|Bulan,Matahari|Petir,Kilat|Bintang,Planet","Olahraga":"Futsal,Sepak bola|Badminton,Tenis|Voli,Basket|Renang,Selam|Silat,Karate","Musik":"Gitar,Biola|Drum,Gendang|Piano,Organ|Dangdut,Pop|Suling,Terompet","Permainan":"Catur,Halma|Ludo,Monopoli|Petak umpet,Kejar-kejaran|Layangan,Balon|Kelereng,Bekel","Hiburan":"Film,Sinetron|Komik,Novel|Konser,Festival|Sulap,Sirkus|Karaoke,Radio","Tubuh":"Tangan,Kaki|Hidung,Mulut|Alis,Bulu mata|Gigi,Kuku|Siku,Lutut","Rumah":"Pintu,Jendela|Atap,Plafon|Dapur,Ruang makan|Teras,Balkon|Tangga,Lift","Acara":"Ulang tahun,Pernikahan|Lebaran,Natal|Wisuda,Upacara|Arisan,Reuni|Piknik,Kemah","Negara":"Indonesia,Malaysia|Jepang,Korea|Inggris,Amerika|Mesir,Arab Saudi|Brasil,Argentina","Fantasi":"Vampir,Zombie|Peri,Malaikat|Naga,Dinosaurus|Pocong,Kuntilanak|Penyihir,Dukun"};
@@ -273,16 +277,18 @@ function soloDraw(){if(!L){last='';return draw()}
  if(L.s==='guess')h=head('👻',esc(L.out.n))+'<div class="box">Kamu Mr. White! Tebak kata Civilian.<input id="sg"></div>'+b('Tebak','solo-guess','','go');
  if(L.s==='out')h=head('💥',esc(L.out.n)+' tersingkir')+`<div class="box">Dia ${RL[L.out.r][1]}</div>`+b('Lanjut','solo-go','','go');
  if(L.s==='end')h=head('🏆',L.win+' menang')+`<div class="box">Kata Civilian: <b>${L.w[0]}</b><br>Kata Undercover: <b>${L.w[1]}</b><br>${L.p.map(q=>esc(q.n)+': '+RL[q.r].join(' ')).join('<br>')}</div>`+b('Main lagi','solo','','go');
- document.body.dataset.phase=L.s==='talk'?'day':L.s==='end'?'end':'night';$('app').innerHTML=h+b('Keluar','solo-exit')}
+ document.body.dataset.phase=L.s==='talk'?'day':L.s==='end'?'end':'night';$('app').innerHTML=h+b('Keluar','solo-exit');const k='solo'+L.s+(L.i??'');if(k!==seen){seen=k;masuk()}}
 document.onclick=ev=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const stuck=lagu.paused;if(!fxOn)music();if(ev.target.id==='mute'){if(stuck&&!muted)return;muted=!muted;return music()}const d=ev.target.closest('[data-e]')?.dataset;if(!d||!d.e)return;if(d.e.startsWith('solo'))return solo(d.e,d.v);$('e').textContent='';
  if(d.e==='create'||d.e==='join')s.emit('enter',{name:$('n').value,code:d.e==='join'?$('k').value||'-':''});
- else if(d.e==='copy')navigator.clipboard.writeText(location.origin+'?room='+G.code);
+ else if(d.e==='copy')navigator.clipboard.writeText(location.origin+'?room='+G.code).then(()=>$('e').textContent='Link room tersalin').catch(()=>$('e').textContent='Gagal menyalin, bagikan kode roomnya');
  else{const i=$(d.e);s.emit(d.e,{id:d.v,text:i?.value});if(i)i.value=''}};
+document.onkeydown=ev=>{const t=ev.target;if(ev.key!=='Enter'||ev.isComposing||t.tagName!=='INPUT')return;const x=t.id==='n'?document.querySelector('[data-e=create],[data-e=join]'):t.id==='k'?document.querySelector('[data-e=join]'):t.id==='sg'?document.querySelector('[data-e=solo-guess]'):document.querySelector('[data-e="'+t.id+'"]');x?.click()};
+new MutationObserver(()=>{clearTimeout(window.eT);if($('e').textContent)window.eT=setTimeout(()=>$('e').textContent='',3500)}).observe($('e'),{childList:true});
 document.onchange=ev=>{const t=ev.target,k=t.dataset.c;if(k)s.emit('cfg',{[k]:t.type==='checkbox'?t.checked:t.value})};
 s.on('connect',()=>{const v=saved();if(v)s.emit('enter',{...v,name:'x'});});
 s.on('token',v=>sessionStorage.uc=JSON.stringify(v));s.on('state',g=>{G=g;skew=g.now-Date.now();draw()});
 s.on('err',t=>{$('e').textContent=t;if(!G)delete sessionStorage.uc});s.on('kicked',()=>{delete sessionStorage.uc;G=null;draw()});
-setInterval(()=>{if(G&&$('t'))$('t').textContent=G.ends?Math.max(0,Math.ceil((G.ends-Date.now()-skew)/1000))+'s':''},500);draw();music();
+setInterval(tick,250);draw();music();
 </script><style>
 #mute{display:none}.stp{display:inline-flex;align-items:center;gap:.5rem;margin-left:.5rem}.stp button{width:2.8rem;margin:.15rem 0}.stp b{width:2.5rem}
 *::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-thumb{background:var(--acc);border-radius:6px}*::-webkit-scrollbar-track{background:transparent}#app{padding-top:3.8rem}
@@ -293,6 +299,34 @@ setInterval(()=>{if(G&&$('t'))$('t').textContent=G.ends?Math.max(0,Math.ceil((G.
 input[type=checkbox]{appearance:none;width:2.8rem;height:1.6rem;padding:0;border-radius:2rem;vertical-align:middle;background:#555a;transition:.25s}
 input[type=checkbox]::after{content:"";display:block;width:1.2rem;height:1.2rem;margin:.12rem;border-radius:50%;background:#fff;transition:.25s}
 input[type=checkbox]:checked{background:var(--acc)}input[type=checkbox]:checked::after{translate:1.2rem}
+</style>
+<style>/* v1.0.4: malam berlentera */
+:root{--fg:#f6f3ff;--card:#1d1a4aa8;--line:#a99cff38;--acc:#ffc457}
+body{background:radial-gradient(120% 60% at 80% 0,#3b2f86,#0000 70%),linear-gradient(#0a0c2a,#241650) fixed;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+body[data-phase=day]{background:radial-gradient(120% 60% at 80% 0,#ffb36b88,#0000 70%),linear-gradient(#17506f,#55305c) fixed}
+body[data-phase=end]{background:radial-gradient(120% 60% at 50% 0,#a8641f77,#0000 70%),linear-gradient(#2d1238,#0e0c24) fixed}
+h1{letter-spacing:.02em;text-shadow:0 .15rem 0 #6b3d0c,0 0 1.6rem #ffb34755}
+.sky{font-size:3.8rem}
+.box{border-radius:1.4rem;padding:1rem;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 1px #fff2,0 .8rem 2rem #05031a66}
+.role{border:2px solid var(--acc);background:linear-gradient(135deg,#4a3277,#1d1748)}
+input,button{min-height:3rem;border-radius:1rem;transition:translate .1s,filter .15s,background-color .2s,border-color .2s}
+input{background:#0c0a2699}input:focus{border-color:var(--acc);outline:0;box-shadow:0 0 0 3px #ffc45740}
+@media(hover:hover){button:not(:disabled):hover{filter:brightness(1.15)}}
+.go{background:linear-gradient(#ffdc8a,#ffb63d);box-shadow:0 .3rem 0 #a86a12,0 .6rem 1.4rem #ffb63d40;font-size:1.1rem}
+.go:not(:disabled):active{translate:0 .25rem;box-shadow:0 .05rem 0 #a86a12}
+.grid button{border-radius:1.2rem;background:linear-gradient(#322a70cc,#1a1545cc);box-shadow:0 .3rem 0 #0b0826}
+.grid .can{border:2px solid var(--acc)}
+.grid .now{border:2px solid var(--acc);box-shadow:0 0 1.2rem #ffc45790;translate:0 -3px}
+.bar{height:.4rem;border-radius:1rem;background:#0006;margin-top:.5rem;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .25s linear}
+.bar.mepet i{background:#ff5d6c}
+#obrolan{max-height:14rem;overflow-y:auto;text-align:left;overflow-wrap:anywhere}
+#e{position:fixed;left:1rem;right:1rem;bottom:calc(3.6rem + env(safe-area-inset-bottom));max-width:24rem;margin:auto;z-index:30;background:#fff;color:#241650;font-weight:800;border-radius:1rem;padding:.7rem 1rem;box-shadow:0 .5rem 2rem #0008}
+#e:empty{display:none}
+#ver{opacity:.85;font-weight:800;color:var(--acc)}
+.masuk{animation:masuk .3s ease-out}
+@keyframes masuk{from{opacity:0;translate:0 .6rem}}
+@media(prefers-reduced-motion:reduce){.masuk,.bar i{animation:none;transition:none}}
 </style>
 <script>
 (()=>{let ok=false;
