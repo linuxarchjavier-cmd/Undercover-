@@ -162,7 +162,7 @@ function view(){if(!G)return`<div class="sky">🕵️</div><h1>Undercover</h1><d
  if(G.canGuess&&G.phase!=='end'&&(me.alive||G.phase==='guess'))h+=field('guess','Tebak kata (1x)');
  if(G.phase==='end'&&host)h+=b('Main lagi','start','','go')+b('Ke lobby','lobby');return h}
 // ---- musik dan efek ----
-const lagu=new Audio('/lobby.mp3');lagu.loop=true;lagu.volume=.5;let track='/lobby.mp3',muted=false,fxOn=false,ac,prev='lobby',queue=[];
+const lagu=new Audio('/lagu.m4a');lagu.loop=true;lagu.volume=.5;let track='/lagu.m4a',muted=false,fxOn=false,ac,prev='lobby',queue=[];
 function tone(freq,dur,vol,type='sine',delay=0){
   if(!ac||muted)return;
   const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+delay;
@@ -219,7 +219,7 @@ const sfx={
 };
 function music(){$('mute').textContent=muted?'🔇':'🔊';if(muted||fxOn)lagu.pause();else lagu.play().catch(()=>{})}
 function next(){const f=queue.shift();if(!f){fxOn=false;return music()}fxOn=true;music();sfx[{deal:'deal',vote:'vote',pagi:'pagi',dusk:'dusk'}[f[0]]]?.();const x=document.createElement('div');x.id='fx';x.className=f[0];x.innerHTML=f[1];document.body.append(x);setTimeout(()=>{x.remove();next()},f[2])}
-function effects(){const p=G?G.phase:'lobby',t=G&&!['lobby','clue','talk'].includes(p)?'/lagu.m4a':p==='lobby'?'/lobby.mp3':'/lagu.m4a';
+function effects(){const p=G?G.phase:'lobby',t=G&&!['lobby','clue','talk'].includes(p)?'/lagu.m4a':p==='lobby'?'/lagu.m4a':'/lagu.m4a';
  if(t!==track){track=t;lagu.src=t;music()}document.body.dataset.phase=['clue','talk'].includes(p)?'day':p==='end'?'end':'night';
  if(p===prev)return;const old=prev;prev=p;if(!G)return;const nm=i=>esc(G.players.find(q=>q.id===i)?.name);
  if(p==='clue'&&['lobby','end'].includes(old)){const uc=G.role==='undercover',ic=uc?'🕵️':'🙂',nmr=uc?'Undercover':'Civilian',back='<div class="rc"><div>🕵️</div></div>';
@@ -290,7 +290,7 @@ s.on('token',v=>sessionStorage.uc=JSON.stringify(v));s.on('state',g=>{G=g;skew=g
 s.on('err',t=>{$('e').textContent=t;if(!G)delete sessionStorage.uc});s.on('kicked',()=>{delete sessionStorage.uc;G=null;draw()});
 setInterval(tick,250);draw();music();
 </script><style>
-#mute{display:none}.stp{display:inline-flex;align-items:center;gap:.5rem;margin-left:.5rem}.stp button{width:2.8rem;margin:.15rem 0}.stp b{width:2.5rem}
+.stp{display:inline-flex;align-items:center;gap:.5rem;margin-left:.5rem}.stp button{width:2.8rem;margin:.15rem 0}.stp b{width:2.5rem}
 *::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-thumb{background:var(--acc);border-radius:6px}*::-webkit-scrollbar-track{background:transparent}#app{padding-top:3.8rem}
 .ov{position:fixed;inset:0;z-index:20;background:#05061299;display:flex;align-items:flex-end;justify-content:center;animation:in .2s}
 .sheet{width:100%;max-width:26rem;max-height:75vh;overflow:auto;background:#1b1a40;border:1px solid var(--line);border-radius:1.5rem 1.5rem 0 0;padding:1rem;text-align:center;animation:up .35s cubic-bezier(.3,1.3,.5,1)}
